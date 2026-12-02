@@ -1,6 +1,6 @@
 # Check macOS by cross-compiling on Linux
 
-Status: in progress
+Status: done (v1.16.0, 2 December 2026)
 
 ## Why
 
