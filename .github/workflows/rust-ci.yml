@@ -2,7 +2,8 @@ name: Rust CI
 
 # The universal CI core every 198x Rust repo runs (umbrella
 # decisions/project-skeleton-standard.md): format, Clippy, coverage (which is
-# also the test run, with a floor), and a build and test on macOS and Windows.
+# also the test run, with a floor), a macOS cross-check compiled on Linux, and
+# a build and test on macOS and Windows.
 # Project-specific jobs stay in the calling ci.yml beside this call.
 #
 #   on:
@@ -60,8 +61,9 @@ on:
         description: >-
           Also run the macOS and Windows build job on every pull request. Off by
           default: those runners can queue long enough to hold up a pull request.
-          The job runs regardless after a merge to the default branch and on
-          release-plz release pull requests.
+          The job runs regardless after a merge to the default branch, and its
+          Windows leg on release-plz release pull requests. The macOS
+          cross-check runs everywhere whatever this says.
         type: boolean
         default: false
       workflow-lint:
@@ -272,11 +274,76 @@ jobs:
             target/llvm-cov/lcov.info
           retention-days: 14
 
-  # macOS and Windows. Ordinary pull requests skip them unless the repo asks
-  # with `platform-build: true`, because those runners can queue for many
-  # minutes. They run after every merge to the default branch, where nothing
-  # waits on them, and on release-plz release pull requests, so a release
-  # cannot merge with a platform failing (decisions/project-skeleton-standard.md).
+  # macOS, compiled on Linux, on every pull request and push. GitHub's Apple
+  # Silicon runners can queue for an hour, so this check is the one pull
+  # requests and releases wait on (decisions/project-skeleton-standard.md).
+  # It compiles every `cfg(target_os = "macos")` path for both Apple
+  # architectures, but cannot run or link anything; the macOS job below runs
+  # the tests after each merge. Crates that compile C (vendored Lua, bundled
+  # SQLite, aws-lc) build it with zig, through cargo-zigbuild's wrapper, which
+  # handles the Apple-only flags cc-rs passes.
+  macos-cross:
+    name: Cross-check (macOS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [fmt, clippy]
+    env:
+      ZIG_VERSION: 0.17.1
+      ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read pinned toolchain
+        id: toolchain
+        run: echo "channel=$(awk -F'"' '/^channel/{print $2}' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Install zig
+        run: |
+          set -euo pipefail
+          name="zig-x86_64-linux-${ZIG_VERSION}"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/${ZIG_VERSION}/${name}.tar.xz"
+          echo "${ZIG_SHA256}  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Use zig as the Apple C compiler
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/apple-cc"
+          mkdir -p "$dir"
+          printf '#!/bin/sh\nexec cargo-zigbuild zig ar -- "$@"\n' > "$dir/ar"
+          for arch in aarch64 x86_64; do
+            printf '#!/bin/sh\nexec cargo-zigbuild zig cc -- -target %s-macos "$@"\n' "$arch" > "$dir/cc-$arch"
+            printf '#!/bin/sh\nexec cargo-zigbuild zig c++ -- -target %s-macos "$@"\n' "$arch" > "$dir/c++-$arch"
+            {
+              echo "CC_${arch}_apple_darwin=$dir/cc-$arch"
+              echo "CXX_${arch}_apple_darwin=$dir/c++-$arch"
+              echo "AR_${arch}_apple_darwin=$dir/ar"
+            } >> "$GITHUB_ENV"
+          done
+          chmod +x "$dir"/*
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-cross
+      - name: Check the workspace for macOS
+        run: cargo check --workspace --all-targets --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Check the workspace for macOS with all features
+        if: inputs.all-features
+        run: cargo check --workspace --all-targets --all-features --target aarch64-apple-darwin --target x86_64-apple-darwin
+
+  # A real build and test on macOS and Windows. Ordinary pull requests skip it
+  # unless the repo asks with `platform-build: true`, because those runners can
+  # queue for many minutes. It runs after every merge to the default branch,
+  # where nothing waits on it. Windows also runs on release-plz release pull
+  # requests, so a release cannot merge with Windows failing; macOS does not,
+  # because the cross-check above stands in for it there. macOS runs on the
+  # Intel runner: GitHub's Apple Silicon runners are the scarce ones.
   build:
     name: Build (${{ matrix.os }})
     if: >-
@@ -290,7 +357,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON((inputs.platform-build || github.event_name == 'push') && '["macos-15-intel","windows-latest"]' || '["windows-latest"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
