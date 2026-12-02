@@ -287,9 +287,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [fmt, clippy]
-    env:
-      ZIG_VERSION: 0.17.1
-      ZIG_SHA256: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
     steps:
       - uses: actions/checkout@v7
         with:
@@ -304,14 +301,15 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-zigbuild
-      - name: Install zig
-        run: |
-          set -euo pipefail
-          name="zig-x86_64-linux-${ZIG_VERSION}"
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/${ZIG_VERSION}/${name}.tar.xz"
-          echo "${ZIG_SHA256}  $RUNNER_TEMP/zig.tar.xz" | sha256sum -c -
-          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      # setup-zig keeps the zig archive in the Actions cache, downloads it
+      # from the community mirrors (ziglang.org only as a last resort, as the
+      # Zig project asks of CI), and checks its signature. A ziglang.org outage
+      # therefore cannot fail this required check. Its own cache of zig builds
+      # is off: rust-cache already keeps the compiled C in target/.
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+          use-cache: false
       - name: Use zig as the Apple C compiler
         run: |
           set -euo pipefail
