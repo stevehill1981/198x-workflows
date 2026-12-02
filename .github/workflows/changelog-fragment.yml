@@ -1,0 +1,57 @@
+name: Changelog fragment
+
+# Fails a pull request whose commits release (feat, fix, perf or revert, not
+# scoped to ci or release) but which adds no changelog fragment, and any pull
+# request that adds a fragment in the wrong form. A fragment is the release
+# note for the change, written in the pull request that makes it, and the
+# release branch assembles them (umbrella decisions/releasing-published-crates.md,
+# docs/plans/2026-12-02-changelog-fragments.md).
+#
+# The `no-changelog` label skips the requirement, for a releasing change with
+# nothing to tell a reader. Release PRs skip the job. Callers trigger on
+# `labeled` and `unlabeled` too, so adding the label re-runs the check:
+#
+#   on:
+#     pull_request:
+#       types: [opened, edited, reopened, synchronize, labeled, unlabeled]
+#   jobs:
+#     changelog-fragment:
+#       uses: stevehill1981/198x-workflows/.github/workflows/changelog-fragment.yml@v1
+
+on:
+  workflow_call:
+    inputs:
+      workflows-ref:
+        description: Ref of stevehill1981/198x-workflows to take the fragment script from.
+        type: string
+        default: v1
+
+permissions:
+  contents: read
+
+jobs:
+  fragment:
+    name: Releasing changes carry a fragment
+    if: >-
+      !(startsWith(github.event.pull_request.title, 'chore') && contains(github.event.pull_request.title, 'release'))
+      && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The commits since the base, and the base itself, to diff against.
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Fetch the fragment script
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+      - name: Check the pull request's fragments
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 .198x-workflows/scripts/changelog_fragments.py pull-request --base "$BASE_SHA"

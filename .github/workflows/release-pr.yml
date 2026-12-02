@@ -17,6 +17,15 @@ name: Release PR
 
 on:
   workflow_call:
+    inputs:
+      changelog-fragments:
+        description: Also fail a release PR whose new changelog entry was not written from changelog.d/ fragments, unless it is labelled changelog-by-hand (docs/plans/2026-12-02-changelog-fragments.md).
+        type: boolean
+        default: false
+      workflows-ref:
+        description: Ref of stevehill1981/198x-workflows to take the fragment script from.
+        type: string
+        default: v1
 
 permissions:
   contents: read
@@ -59,3 +68,20 @@ jobs:
             fi
             echo "OK $version has a changelog heading"
           done <<<"$versions"
+
+      - name: Fetch the fragment script
+        if: inputs.changelog-fragments && !contains(github.event.pull_request.labels.*.name, 'changelog-by-hand')
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+
+      # An entry nobody wrote fragments for is release-plz's draft of commit
+      # subjects. The changelog-by-hand label accepts one written here instead.
+      - name: Check each new entry was written from fragments
+        if: inputs.changelog-fragments && !contains(github.event.pull_request.labels.*.name, 'changelog-by-hand')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 .198x-workflows/scripts/changelog_fragments.py release-check --base "$BASE_SHA"
