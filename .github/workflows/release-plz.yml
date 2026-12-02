@@ -57,6 +57,10 @@ on:
         description: Commit message for release-branch-command's changes.
         type: string
         default: 'chore(release): refresh files the release changes'
+      changelog-fragments:
+        description: Write each new changelog entry on the release branch from the changelog.d/ fragments its pull requests added, and delete them (docs/plans/2026-12-02-changelog-fragments.md). Runs before release-branch-command, in the same commit.
+        type: boolean
+        default: false
       workflows-ref:
         description: Ref of stevehill1981/198x-workflows to take the announcement script from.
         type: string
@@ -273,14 +277,27 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
 
+      - name: Fetch the fragment script
+        if: inputs.changelog-fragments
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+
       # release-plz bumps the workspace version on its branch; some repos keep
       # files that embed that version and must be refreshed in the same PR.
+      # With changelog-fragments, each new entry is written from its
+      # fragments first, replacing release-plz's draft.
       - name: Refresh files on the release branch
-        if: inputs.release-branch-command != ''
+        if: inputs.release-branch-command != '' || inputs.changelog-fragments
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
           COMMAND: ${{ inputs.release-branch-command }}
           MESSAGE: ${{ inputs.release-branch-commit-message }}
+          FRAGMENTS: ${{ inputs.changelog-fragments }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           branch="$(gh pr list --state open --json headRefName,title \
@@ -291,7 +308,18 @@ jobs:
           fi
           git fetch origin "$branch"
           git checkout -B "$branch" "origin/$branch"
-          bash -euo pipefail -c "$COMMAND"
+          # The fetched scripts are not part of the release.
+          echo ".198x-workflows/" >> .git/info/exclude
+          if [ "$FRAGMENTS" = true ]; then
+            python3 .198x-workflows/scripts/changelog_fragments.py assemble \
+              --base "origin/$DEFAULT_BRANCH"
+            if [ -z "$COMMAND" ]; then
+              MESSAGE="docs(changelog): write the release notes from their fragments"
+            fi
+          fi
+          if [ -n "$COMMAND" ]; then
+            bash -euo pipefail -c "$COMMAND"
+          fi
           if [ -z "$(git status --porcelain)" ]; then
             echo "Files on $branch are already current."
             exit 0
