@@ -216,6 +216,30 @@ The first release.
         self.assertEqual(Path("CHANGELOG.md").read_text(encoding="utf-8"), DRAFT)
 
 
+class UnreleasedTest(InRepo):
+    """release-plz keeps a `## [Unreleased]` heading above the entries, as
+    Keep a Changelog does; it is never the new entry."""
+
+    def test_the_versioned_entry_below_unreleased_is_written(self):
+        unreleased = "# Changelog\n\n## [Unreleased]\n\n"
+        self.repo.commit(
+            "chore: start",
+            {"CHANGELOG.md": PREVIOUS.replace("# Changelog\n\n", unreleased)},
+        )
+        self.repo.commit("fix: a", {"changelog.d/a.fixed.md": "- Fixed.\n"})
+        main = self.repo.run("rev-parse", "HEAD").strip()
+        self.repo.run("checkout", "-q", "-b", "release")
+        self.repo.commit(
+            "chore: release v0.2.0",
+            {"CHANGELOG.md": DRAFT.replace("# Changelog\n\n", unreleased)},
+        )
+        self.assertEqual(cf.assemble(main), [])
+        text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [Unreleased]\n\n## [0.2.0]", text)
+        self.assertIn("### Fixed\n\n- Fixed.\n\n## [0.1.0]", text)
+        self.assertNotIn("a commit subject", text)
+
+
 class ReleaseCheckTest(InRepo):
     def setUp(self):
         super().setUp()
