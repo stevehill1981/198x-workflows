@@ -45,7 +45,10 @@ NOT_FRAGMENTS = {"README.md"}
 # say: feat, fix, perf and revert, except release machinery scoped to ci or
 # release.
 _RELEASING = re.compile(r"^(feat|fix|perf|revert)(\((?P<scope>[^)]*)\))?!?:")
-_ENTRY = re.compile(r"^## \[")
+# A released version's heading, `## [0.2.0](...)`. release-plz keeps a
+# `## [Unreleased]` heading above them, as Keep a Changelog does, and that is
+# never the new entry.
+_ENTRY = re.compile(r"^## \[\d")
 _NAME = re.compile(r"^(?P<slug>[A-Za-z0-9][A-Za-z0-9_-]*)\.(?P<section>[a-z]+)\.md$")
 
 
@@ -163,7 +166,7 @@ def entry(fragments: list[Path]) -> str:
 
 
 def rewrite_newest(changelog: str, body: str) -> str:
-    """Replaces the body of the first `## [` entry with `body`."""
+    """Replaces the body of the first versioned entry with `body`."""
     lines = changelog.splitlines(keepends=True)
     start = next(i for i, line in enumerate(lines) if _ENTRY.match(line))
     end = next(
