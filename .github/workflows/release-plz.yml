@@ -241,8 +241,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Fetch the changelog scripts
-        if: inputs.changelog-fragments || inputs.credit-contributors
+      - name: Fetch the release branch scripts
+        if: inputs.release-branch-command != '' || inputs.changelog-fragments || inputs.credit-contributors
         uses: actions/checkout@v7
         with:
           repository: stevehill1981/198x-workflows
@@ -273,39 +273,13 @@ jobs:
           set -euo pipefail
           branch="$(gh pr list --state open --json headRefName,title \
             --jq '[.[] | select(.headRefName | startswith("release-plz-")) | select(.title | startswith("chore")) | .headRefName][0] // empty')"
-          if [ -z "$branch" ]; then
-            echo "No open release PR; nothing to refresh."
-            exit 0
-          fi
-          git fetch origin "$branch"
-          git checkout -B "$branch" "origin/$branch"
-          # The fetched scripts are not part of the release.
-          echo ".198x-workflows/" >> .git/info/exclude
+          # `=` forms: a command or message may begin with a dash.
+          args=("--branch=$branch" --base "origin/$DEFAULT_BRANCH"
+            "--command=$COMMAND" "--message=$MESSAGE")
           if [ "$FRAGMENTS" = true ]; then
-            python3 .198x-workflows/scripts/changelog_fragments.py assemble \
-              --base "origin/$DEFAULT_BRANCH"
-            if [ -z "$COMMAND" ]; then
-              MESSAGE="docs(changelog): write the release notes from their fragments"
-            fi
-          elif [ -z "$COMMAND" ]; then
-            MESSAGE="docs(changelog): thank the release's outside contributors"
+            args+=(--fragments)
           fi
           if [ "$CREDIT" = true ]; then
-            python3 .198x-workflows/scripts/changelog_credit.py \
-              --base "origin/$DEFAULT_BRANCH" --repo "$REPO" \
-              --server-url "$SERVER_URL" --api-url "$API_URL" \
-              || echo "::warning::could not thank this release's contributors"
+            args+=(--credit --repo "$REPO" --server-url "$SERVER_URL" --api-url "$API_URL")
           fi
-          if [ -n "$COMMAND" ]; then
-            bash -euo pipefail -c "$COMMAND"
-          fi
-          if [ -z "$(git status --porcelain)" ]; then
-            echo "Files on $branch are already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "$MESSAGE"
-          git push origin "HEAD:$branch"
-          echo "Refreshed files on $branch."
+          python3 .198x-workflows/scripts/release_branch.py "${args[@]}"
