@@ -39,7 +39,21 @@ repository, each drifting on its own.
   `v1`. `pre-build` is a shell command run after the dependencies and before
   the build, with the target triples in `$TARGETS`; Emu198x passes the command
   that builds its GTK window. `qualify-linux-packages` lists the apt packages
-  the Linux qualification job needs.
+  the Linux qualification job needs. `linux-gtk-window` and `package-exercise`
+  say what a caller's packages carry (below).
+- **What the packages carry.** `smoke_package.sh` no longer assumes the suite.
+  Past its `--help` check it does two things only when asked, and both inputs
+  default to empty, so a caller that passes nothing gets neither.
+  `linux-gtk-window` is the file name of a GTK window every Linux package
+  holds under `share/<package>/libexec/`; set, a package without it, or whose
+  copy does not link GTK 4, fails. `package-exercise` is a script in the
+  caller's checkout, run for each package as `bash <script> <package>
+  <bin dir> <scratch dir>`; it picks the packages it applies to and fails by
+  exiting non-zero. The job passes them on as `PACKAGE_GTK_WINDOW` and
+  `PACKAGE_EXERCISE`, the way `package-prefix` becomes `PACKAGE_PREFIX`.
+  Emu198x passes `emu198x-gtk-window` and `scripts/smoke-nes-frame.sh`, which
+  is the NES frame test the script used to hold, so its releases check what
+  they did before.
 - **Secrets.** All ten are declared optional and passed by name, because
   `secrets: inherit` reaches only within one organisation. A missing secret
   arrives empty, which is what the Apple signing gate already reads: none set
@@ -66,12 +80,12 @@ repository, each drifting on its own.
 
 ## Still in Emu198x for now
 
-`scripts/build-gtk-window.sh` and the crate it builds, and the dispatch-only
-audits in `test-linux-packages.yml`. That workflow's manual `install` job still
-uses Emu198x's own copies of `test-linux-packages.py` and `smoke-package.sh`.
-`smoke_package.sh` still checks Emu198x's GTK window and runs its NES frame
-test; a repository without those needs them made conditional before it calls
-this workflow.
+`scripts/build-gtk-window.sh`, the crate it builds, `scripts/smoke-nes-frame.sh`
+and the dispatch-only audits in `test-linux-packages.yml`. That workflow's
+manual `install` job runs this repository's `qualify_linux_packages.py` and
+`smoke_package.sh`, fetched at the same ref as the release, so there is one
+copy of each. It does not call `binary-release.yml`, because it builds the
+packages itself on a native runner when no release run is named.
 
 ## How it is piloted
 
