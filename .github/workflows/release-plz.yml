@@ -61,8 +61,12 @@ on:
         description: Write each new changelog entry on the release branch from the changelog.d/ fragments its pull requests added, and delete them (docs/plans/2026-12-02-changelog-fragments.md). Runs before release-branch-command, in the same commit.
         type: boolean
         default: false
+      credit-contributors:
+        description: End each new changelog entry on the release branch with a Thanks section naming the outside authors of its pull requests (scripts/changelog_credit.py). Nothing is added to a release that holds only the repository's own work. Runs after changelog-fragments.
+        type: boolean
+        default: true
       workflows-ref:
-        description: Ref of stevehill1981/198x-workflows to take the announcement script from.
+        description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
         type: string
         default: v1
     secrets:
@@ -277,8 +281,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Fetch the fragment script
-        if: inputs.changelog-fragments
+      - name: Fetch the changelog scripts
+        if: inputs.changelog-fragments || inputs.credit-contributors
         uses: actions/checkout@v7
         with:
           repository: stevehill1981/198x-workflows
@@ -289,15 +293,22 @@ jobs:
       # release-plz bumps the workspace version on its branch; some repos keep
       # files that embed that version and must be refreshed in the same PR.
       # With changelog-fragments, each new entry is written from its
-      # fragments first, replacing release-plz's draft.
+      # fragments first, replacing release-plz's draft. With
+      # credit-contributors, each new entry then thanks the outside authors
+      # of its pull requests; that step warns and never fails, because a
+      # release must not wait on a courtesy.
       - name: Refresh files on the release branch
-        if: inputs.release-branch-command != '' || inputs.changelog-fragments
+        if: inputs.release-branch-command != '' || inputs.changelog-fragments || inputs.credit-contributors
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
           COMMAND: ${{ inputs.release-branch-command }}
           MESSAGE: ${{ inputs.release-branch-commit-message }}
           FRAGMENTS: ${{ inputs.changelog-fragments }}
+          CREDIT: ${{ inputs.credit-contributors }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          API_URL: ${{ github.api_url }}
         run: |
           set -euo pipefail
           branch="$(gh pr list --state open --json headRefName,title \
@@ -316,6 +327,14 @@ jobs:
             if [ -z "$COMMAND" ]; then
               MESSAGE="docs(changelog): write the release notes from their fragments"
             fi
+          elif [ -z "$COMMAND" ]; then
+            MESSAGE="docs(changelog): thank the release's outside contributors"
+          fi
+          if [ "$CREDIT" = true ]; then
+            python3 .198x-workflows/scripts/changelog_credit.py \
+              --base "origin/$DEFAULT_BRANCH" --repo "$REPO" \
+              --server-url "$SERVER_URL" --api-url "$API_URL" \
+              || echo "::warning::could not thank this release's contributors"
           fi
           if [ -n "$COMMAND" ]; then
             bash -euo pipefail -c "$COMMAND"

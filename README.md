@@ -17,7 +17,7 @@ jobs:
 | [`pr-title.yml`](.github/workflows/pr-title.yml) | Fails a pull request whose title or any commit subject is not a conventional commit. release-plz needs them to bump versions and write changelogs, and rebase merging puts every commit on main. |
 | [`changelog-fragment.yml`](.github/workflows/changelog-fragment.yml) | Fails a pull request whose commits release but which adds no `changelog.d/` fragment, or which adds one in the wrong form. The `no-changelog` label skips the requirement. See [the fragments plan](docs/plans/2026-12-02-changelog-fragments.md). |
 | [`release-pr.yml`](.github/workflows/release-pr.yml) | Fails a release pull request that sets a manifest version without adding a matching `## [x.y.z]` changelog heading. With `changelog-fragments`, also fails one whose new entry was not written from fragments, unless labelled `changelog-by-hand`. Other pull requests skip it. |
-| [`release-plz.yml`](.github/workflows/release-plz.yml) | Tags merged releases, then opens or updates the next release PR. Inputs cover a pre-tag check, Discord announcements, files to refresh on the release branch, and writing each new changelog entry from its fragments. Emu198x keeps its own cut-from-commits release. |
+| [`release-plz.yml`](.github/workflows/release-plz.yml) | Tags merged releases, then opens or updates the next release PR. Inputs cover a pre-tag check, Discord announcements, files to refresh on the release branch, and writing each new changelog entry from its fragments. Each new entry also thanks the outside authors of its pull requests, unless `credit-contributors` is off. Emu198x keeps its own cut-from-commits release. |
 | [`workflow-lint.yml`](.github/workflows/workflow-lint.yml) | Runs actionlint, with pinned shellcheck, on a repository's workflows, honouring its `.github/actionlint.yaml`. `rust-ci.yml` and `pages-astro.yml` include it; other repositories call it directly. |
 | [`rust-toolchain.yml`](.github/workflows/rust-toolchain.yml) | Keeps `rust-toolchain.toml` on the latest stable Rust: when stable moves on, opens a `chore: build with Rust <version>` PR so CI checks the new compiler first. Callers run it weekly. |
 | [`codeql.yml`](.github/workflows/codeql.yml) | CodeQL code scanning, one job per language from a `languages` input. Callers run it on pushes to `main`, weekly and by hand. |
@@ -27,7 +27,7 @@ More arrive as the family migrates. The order is set in the umbrella's `docs/pla
 
 ## Scripts
 
-`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. Their tests run with `python3 -m unittest discover scripts`.
+`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. Their tests run with `python3 -m unittest discover scripts`.
 
 ## Versions
 
