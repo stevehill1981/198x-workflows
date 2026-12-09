@@ -1,0 +1,68 @@
+name: Release
+
+# Releases this repository once CI has passed on main: tags the commit with
+# the next version, then moves the major tag every caller pins (`v1`) to it.
+# The version comes from the commit subjects since the last version tag
+# (scripts/next_version.py): feat is a minor version, fix, perf and revert a
+# patch, and anything else releases nothing.
+#
+# A merge to main therefore reaches every family repository within minutes,
+# so pilot a change on a caller before merging it (AGENTS.md).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# One release at a time, in order; a queued one still runs.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag the release and move the major tag
+    # Only CI that passed for a push to this repository's own main. The
+    # branch filter above matches a fork's branch named main as well.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          # Every commit and tag: the version is counted from the last tag.
+          fetch-depth: 0
+
+      - name: Decide the version
+        id: version
+        run: |
+          tag="$(python3 scripts/next_version.py --commit "$COMMIT")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -z "$tag" ]; then
+            echo "::notice title=No release::nothing since the last version tag releases"
+          fi
+
+      # A version tag is never moved, so a tag that already exists fails here
+      # before the major tag is touched.
+      - name: Tag the version and move the major tag
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          major="${TAG%%.*}"
+          git tag "$TAG" "$COMMIT"
+          git push origin "refs/tags/$TAG"
+          git push --force origin "$COMMIT:refs/tags/$major"
+          echo "::notice title=Released::$TAG; $major now points at it"

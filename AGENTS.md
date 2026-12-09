@@ -6,5 +6,6 @@ Reusable GitHub Actions workflows (`on: workflow_call`) shared by every 198x fam
 - Concurrency belongs to the calling workflow, not here.
 - Per-repo behaviour is an input with a default that keeps existing callers unchanged.
 - Changing what an input means, or removing one, is a new major version (`v2`), not a change to `v1`.
-- To release, tag `vX.Y.Z`, then move `v1` to it: `git tag -f v1 vX.Y.Z && git push -f origin v1`. The `v1` tag is the one moving ref; never move a `vX.Y.Z` tag.
-- Test a change on a pilot repo by pointing its caller at the branch (`@my-branch`) before tagging.
+- Merging to `main` releases. Once CI passes there, `release.yml` tags the next `vX.Y.Z` and moves `v1` to it: `feat` is a minor version, `fix`, `perf` and `revert` a patch, and other types release nothing. The `v1` tag is the one moving ref; never move a `vX.Y.Z` tag.
+- A breaking change fails the release on purpose. Tag its new major version and create its moving tag by hand.
+- Test a change on a pilot repo by pointing its caller at the branch (`@my-branch`) before merging, because merging is what ships it.
