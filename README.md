@@ -27,7 +27,7 @@ More arrive as the family migrates. The order is set in the umbrella's `docs/pla
 
 ## Scripts
 
-`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. Their tests run with `python3 -m unittest discover scripts`.
+`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. `scripts/next_version.py` decides the version a merge to `main` releases, for this repository's own `release.yml`. Their tests run with `python3 -m unittest discover scripts`.
 
 ## Versions
 

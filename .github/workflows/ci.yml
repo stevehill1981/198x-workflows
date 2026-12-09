@@ -2,7 +2,8 @@ name: CI
 
 # Every family repository runs these workflows, and moving the v1 tag changes
 # all of them at once. So nothing merges here without the script tests and
-# workflow lint passing, and v1 moves only to a commit that passed on main.
+# workflow lint passing, and v1 moves only to a commit that passed on main:
+# release.yml tags and moves it when this workflow succeeds there.
 
 on:
   push:
