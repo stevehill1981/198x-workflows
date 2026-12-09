@@ -34,6 +34,21 @@ jobs:
           python3 --version
           python3 -m unittest discover -v scripts
 
+  # The install script needs a real runner's apt mirrors, so it is run here,
+  # not unit-tested.
+  apt-install:
+    name: Package install script
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install a small package
+        run: |
+          bash scripts/apt_install.sh sl
+          dpkg -s sl > /dev/null
+
   # This repository's own workflows, checked by the same shared workflow every
   # family repository uses, so it is exercised here first.
   workflows:
