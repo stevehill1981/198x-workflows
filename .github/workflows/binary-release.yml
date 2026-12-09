@@ -43,6 +43,9 @@ name: Binary release
 #       with:
 #         homebrew-tap-repository: emu198x/homebrew-tap
 #         package-prefix: emu198x-
+#         # Optional; leave out what the packages do not carry:
+#         linux-gtk-window: emu198x-gtk-window
+#         package-exercise: scripts/smoke-nes-frame.sh
 #       secrets:
 #         RELEASE_PLZ_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
 #         ...
@@ -90,6 +93,24 @@ on:
         default: ''
       qualify-linux-packages:
         description: Space-separated apt packages the Linux package qualification job installs before it runs. Empty installs none.
+        type: string
+        default: ''
+      linux-gtk-window:
+        description: >-
+          File name of a GTK window that every Linux package carries under
+          `share/<package>/libexec/`, such as `emu198x-gtk-window`. When set,
+          the qualification job fails a package that lacks it, or whose copy
+          does not link GTK 4. Empty (the default) checks no window.
+        type: string
+        default: ''
+      package-exercise:
+        description: >-
+          Path, from the caller's checkout, of a bash script that exercises one
+          installed package, such as `scripts/smoke-extra.sh`. The qualification
+          job runs it after the standard checks for every package, as
+          `bash <script> <package> <bin dir> <scratch dir>`, and fails the
+          package if it exits non-zero. The script decides which packages it
+          applies to. Empty (the default) runs nothing.
         type: string
         default: ''
     secrets:
@@ -655,6 +676,8 @@ jobs:
     env:
       PACKAGE_TARGET: ${{ matrix.target }}
       PACKAGE_PREFIX: ${{ inputs.package-prefix }}
+      PACKAGE_GTK_WINDOW: ${{ inputs.linux-gtk-window }}
+      PACKAGE_EXERCISE: ${{ inputs.package-exercise }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
       HOMEBREW_NO_AUTOREMOVE: '1'

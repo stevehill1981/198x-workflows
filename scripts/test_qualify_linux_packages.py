@@ -43,9 +43,12 @@ class LinuxPackagesTest(unittest.TestCase):
             commands: list[tuple[str, ...]] = []
             trusted: set[str] = set()
             fetches: list[bool] = []
+            smoke_env: list[dict[str, str]] = []
 
             def brew(*args: str, **kwargs: object) -> subprocess.CompletedProcess[str]:
                 commands.append(args)
+                if args[0] == "bash":
+                    smoke_env.append(kwargs["env"])  # type: ignore[arg-type]
                 output, status = "", 0
                 if args[:2] == ("brew", "--repository"):
                     output = str(tap)
@@ -85,6 +88,10 @@ class LinuxPackagesTest(unittest.TestCase):
             # and bytes contract for both, rather than accepting every stub.
             with (
                 patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}),
+                patch.dict(
+                    os.environ,
+                    {"PACKAGE_GTK_WINDOW": "", "PACKAGE_EXERCISE": ""},
+                ),
                 patch.object(
                     packages.sys,
                     "argv",
@@ -125,6 +132,29 @@ class LinuxPackagesTest(unittest.TestCase):
                 commands[-1],
                 ("brew", "uninstall", "198x/package-test/emu198x-spectrum"),
             )
+            self.assertEqual(len(smoke_env), 1)
+            self.assertEqual(smoke_env[0]["PACKAGE_GTK_WINDOW"], "")
+            self.assertEqual(smoke_env[0]["PACKAGE_EXERCISE"], "")
+
+    def test_a_caller_that_names_nothing_gets_both_checks_off(self) -> None:
+        with patch.dict(os.environ, clear=True):
+            env = packages.smoke_environment()
+        self.assertEqual(env["PACKAGE_GTK_WINDOW"], "")
+        self.assertEqual(env["PACKAGE_EXERCISE"], "")
+
+    def test_what_the_caller_names_reaches_the_smoke_test(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "PACKAGE_GTK_WINDOW": "app-gtk-window",
+                "PACKAGE_EXERCISE": "scripts/exercise.sh",
+                "PACKAGE_PREFIX": "app-",
+            },
+        ):
+            env = packages.smoke_environment()
+        self.assertEqual(env["PACKAGE_GTK_WINDOW"], "app-gtk-window")
+        self.assertEqual(env["PACKAGE_EXERCISE"], "scripts/exercise.sh")
+        self.assertEqual(env["PACKAGE_PREFIX"], "app-")
 
 
 if __name__ == "__main__":

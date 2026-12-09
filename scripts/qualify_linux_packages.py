@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Install this build's generated Homebrew formulae on a disposable CI runner."""
+"""Install this build's generated Homebrew formulae on a disposable CI runner.
+
+Each installed package is then exercised by smoke_package.sh. Two environment
+variables say what a caller's packages carry, and both default to nothing:
+PACKAGE_GTK_WINDOW names a GTK window every Linux package must hold, and
+PACKAGE_EXERCISE is a script in the caller's checkout run once per package.
+PACKAGE_PREFIX is the prefix the package names must start with. The values
+reach smoke_package.sh unchanged; it explains them.
+"""
 
 import functools
 import hashlib
@@ -18,6 +26,18 @@ from typing import Any
 
 def run(*args: str, **kwargs: Any) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, check=True, text=True, **kwargs)
+
+
+def smoke_environment() -> dict[str, str]:
+    """The environment smoke_package.sh runs in: what the caller's packages carry.
+
+    An unset switch is passed as empty, which turns its check off, so a caller
+    that says nothing gets no repository-specific behaviour.
+    """
+    env = dict(os.environ)
+    for name in ("PACKAGE_GTK_WINDOW", "PACKAGE_EXERCISE"):
+        env[name] = os.environ.get(name, "")
+    return env
 
 
 def main() -> None:
@@ -106,6 +126,7 @@ def main() -> None:
                     Path(name).stem,
                     f"{prefix}/bin",
                     str(directory),
+                    env=smoke_environment(),
                 )
                 run("brew", "uninstall", formula)
         finally:
