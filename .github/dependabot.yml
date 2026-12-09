@@ -1,0 +1,31 @@
+# Dependabot version-update config.
+#
+# One ecosystem: github-actions, for the actions the workflows here use
+# (actions/checkout, actions/download-artifact, release-plz/action and the
+# rest). They are pinned by version tag, not by commit SHA, so Dependabot
+# moves the tag when a new release appears. Every update, major included,
+# arrives in one weekly pull request; the pull request is what gets
+# reviewed, so a major bump is no harder to see for being grouped.
+#
+# The prefix is `fix`, not `chore` or `ci`. These workflows are what every
+# family repository runs, so a newer action changes every caller the moment
+# it ships, and next_version.py releases only feat, fix, perf, revert and
+# refactor. A `fix(deps)` commit gets its own patch version, and moves `v1`,
+# after the merge passed CI.
+#
+# Docs: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
