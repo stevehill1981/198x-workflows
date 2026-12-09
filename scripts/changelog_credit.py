@@ -51,6 +51,14 @@ _ENTRY = re.compile(r"^## \[\d")
 
 # Maps a commit's SHA to the pull requests GitHub associates with it.
 Lookup = Callable[[str], list[dict]]
+# What can go wrong asking git or GitHub, none of it worth failing a release.
+FAILURES = (
+    subprocess.CalledProcessError,
+    urllib.error.URLError,
+    TimeoutError,
+    ValueError,
+    OSError,
+)
 
 
 def git(*args: str) -> str:
@@ -201,13 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             f"{args.server_url}/{args.repo}/pull",
             github_lookup(args.repo, token, args.api_url),
         )
-    except (
-        subprocess.CalledProcessError,
-        urllib.error.URLError,
-        TimeoutError,
-        ValueError,
-        OSError,
-    ) as error:
+    except FAILURES as error:
         # Later changelogs are left alone; one already written stays written.
         print(f"::warning::could not thank this release's contributors: {error}")
     return 0
