@@ -3,8 +3,8 @@ name: Release
 # Releases this repository once CI has passed on main: tags the commit with
 # the next version, then moves the major tag every caller pins (`v1`) to it.
 # The version comes from the commit subjects since the last version tag
-# (scripts/next_version.py): feat is a minor version, fix, perf and revert a
-# patch, and anything else releases nothing.
+# (scripts/next_version.py): feat is a minor version; fix, perf, revert and
+# refactor a patch; anything else releases nothing.
 #
 # A merge to main therefore reaches every family repository within minutes,
 # so pilot a change on a caller before merging it (AGENTS.md).

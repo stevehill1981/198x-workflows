@@ -26,7 +26,7 @@ class BumpTest(unittest.TestCase):
         self.assertEqual(nv.bump(["fix: y", "feat(ci): x", "fix: z"]), "minor")
 
     def test_fixes_are_a_patch_version(self):
-        for subject in ("fix: x", "fix(release): x", "perf: x", "revert: x"):
+        for subject in ("fix: x", "fix(release): x", "perf: x", "revert: x", "refactor: x"):
             self.assertEqual(nv.bump([subject]), "patch", subject)
 
     def test_other_work_releases_nothing(self):
@@ -36,7 +36,6 @@ class BumpTest(unittest.TestCase):
             "test: x",
             "chore: x",
             "build: x",
-            "refactor: x",
             "Merge branch 'main'",
             "feature: not a conventional type",
         ]
