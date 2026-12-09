@@ -1,0 +1,107 @@
+name: Release on merge
+
+# Releases the calling repository once its CI has passed on main: tags the
+# commit with the next version, then moves the major tag its users pin
+# (`v1`) to it. For repositories whose users take them at a moving major
+# tag, such as a GitHub Action. A crate uses release-plz.yml instead.
+#
+# The version comes from the commit subjects since the last version tag
+# (scripts/next_version.py): feat is a minor version; fix, perf, revert and
+# refactor a patch; anything else releases nothing. A breaking change is
+# refused, because a new major version is started by hand.
+#
+# Call it from a workflow that runs when CI completes, and grant the job
+# `contents: write`:
+#
+#   on:
+#     workflow_run:
+#       workflows: [CI]
+#       types: [completed]
+#       branches: [main]
+#   concurrency:
+#     group: release
+#     cancel-in-progress: false
+#   jobs:
+#     release:
+#       if: >-
+#         github.event.workflow_run.conclusion == 'success' &&
+#         github.event.workflow_run.event == 'push' &&
+#         github.event.workflow_run.head_repository.full_name == github.repository
+#       permissions:
+#         contents: write
+#       uses: stevehill1981/198x-workflows/.github/workflows/release-on-merge.yml@v1
+#       with:
+#         commit: ${{ github.event.workflow_run.head_sha }}
+#
+# The repository needs one `vX.Y.Z` tag to count from before the first run.
+# This repository releases itself with release.yml, which holds the same
+# steps and does not call this file: its own release is the only thing that
+# moves the `v1` every caller pins, so it stays free of anything a change
+# here could break.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit on main to release, the one CI passed for.
+        type: string
+        required: true
+      workflows-ref:
+        description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
+        type: string
+        default: v1
+    outputs:
+      tag:
+        description: The version tag created, or empty when nothing released.
+        value: ${{ jobs.tag.outputs.tag }}
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Tag the release and move the major tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    env:
+      COMMIT: ${{ inputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          # Every commit and tag: the version is counted from the last tag.
+          fetch-depth: 0
+
+      - name: Fetch the version script
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+
+      - name: Decide the version
+        id: version
+        run: |
+          tag="$(python3 .198x-workflows/scripts/next_version.py --commit "$COMMIT")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -z "$tag" ]; then
+            echo "::notice title=No release::nothing since the last version tag releases"
+          fi
+
+      # A version tag is never moved, so a tag that already exists fails here
+      # before the major tag is touched.
+      - name: Tag the version and move the major tag
+        if: steps.version.outputs.tag != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          major="${TAG%%.*}"
+          git tag "$TAG" "$COMMIT"
+          git push origin "refs/tags/$TAG"
+          git push --force origin "$COMMIT:refs/tags/$major"
+          echo "::notice title=Released::$TAG; $major now points at it"
