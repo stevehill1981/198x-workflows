@@ -101,6 +101,16 @@ class ProducerTests(unittest.TestCase):
         environment = patch.dict(os.environ, {"PACKAGE_PREFIX": "emu198x-"})
         environment.start()
         self.addCleanup(environment.stop)
+        # These tests run inside a workflow job of their own. Without this a
+        # receipt would record that job's name and run, and fail the producer
+        # check. A test that needs a runner's identity sets it itself.
+        for name in (
+            "GITHUB_ACTIONS",
+            "GITHUB_JOB",
+            "GITHUB_RUN_ID",
+            "GITHUB_RUN_ATTEMPT",
+        ):
+            os.environ.pop(name, None)
         self.tmp = tempfile.TemporaryDirectory(prefix="emu198x-lock-control-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
