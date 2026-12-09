@@ -8,9 +8,14 @@ Prints the tag to create, such as `v1.18.0`, or nothing when the commits
 since the newest `vX.Y.Z` tag release nothing or `SHA` is not ahead of it.
 The rule is the one the tags here have always followed:
 
-    feat                 a new minor version
-    fix, perf, revert    a new patch version
-    anything else        no release (docs, ci, test, chore, build, refactor)
+    feat                           a new minor version
+    fix, perf, revert, refactor    a new patch version
+    anything else                  no release (docs, ci, test, chore, build)
+
+A refactor releases here, unlike in a crate. The workflows and scripts are
+what callers run, so a refactor of them changes every caller the moment it
+ships; it should ship when it has just been piloted, not unannounced with
+whatever is released next.
 
 A breaking change (`feat!:`, or a `BREAKING CHANGE:` footer) is refused with
 an error. AGENTS.md makes that a new major version with its own moving tag,
@@ -30,7 +35,7 @@ _VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 _SUBJECT = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?(?P<breaking>!)?:")
 _FOOTER = re.compile(r"^BREAKING[ -]CHANGE:", re.MULTILINE)
 MINOR = {"feat"}
-PATCH = {"fix", "perf", "revert"}
+PATCH = {"fix", "perf", "revert", "refactor"}
 
 
 class Breaking(Exception):
