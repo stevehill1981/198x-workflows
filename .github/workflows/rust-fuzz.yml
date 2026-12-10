@@ -42,6 +42,9 @@ name: Rust fuzz
 #   <fuzz-dir>/seeds/<target>/        starting inputs, such as small valid files
 #   <fuzz-dir>/regressions/<target>/  minimised inputs that once crashed
 #
+# Seeds too large to commit, such as whole disk images, can be generated
+# instead: `seed-command` runs before anything replays or fuzzes.
+#
 # Targets build with the pinned stable toolchain from rust-toolchain.toml and
 # no sanitizer. Family code forbids `unsafe`, so a sanitizer would find
 # nothing a panic doesn't already show, and leaving it off avoids nightly.
@@ -70,6 +73,21 @@ on:
         description: Time in seconds above which one input counts as a hang (libFuzzer `-timeout`).
         type: number
         default: 10
+      seed-command:
+        description: >-
+          Shell command, run from the repository root, that writes generated
+          seeds into `<fuzz-dir>/seeds/<target>/`, such as
+          `cd fuzz && cargo run -p format198x-seedgen`. Empty when the seeds
+          are committed.
+        type: string
+        default: ''
+      max-len:
+        description: >-
+          Largest input in bytes the fuzzer makes (libFuzzer `-max_len`). 0
+          leaves libFuzzer's choice. Set it when a format needs inputs larger
+          than its seeds, such as a disk image.
+        type: number
+        default: 0
 
 permissions:
   contents: read
@@ -97,6 +115,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.fuzz-dir }} -> target
+      - name: Generate seeds
+        if: inputs.seed-command != ''
+        env:
+          COMMAND: ${{ inputs.seed-command }}
+        run: bash -euo pipefail -c "$COMMAND"
       - name: Build every target
         env:
           FUZZ_DIR: ${{ inputs.fuzz-dir }}
@@ -106,8 +129,11 @@ jobs:
           FUZZ_DIR: ${{ inputs.fuzz-dir }}
           RSS_LIMIT: ${{ inputs.rss-limit-mb }}
           TIMEOUT: ${{ inputs.timeout-seconds }}
+          MAX_LEN: ${{ inputs.max-len }}
         run: |
           set -uo pipefail
+          extra=()
+          if [ "$MAX_LEN" -gt 0 ]; then extra+=(-max_len="$MAX_LEN"); fi
           failed=()
           replayed=0
           while read -r target; do
@@ -123,7 +149,7 @@ jobs:
             scratch="$RUNNER_TEMP/replay/$target"
             mkdir -p "$scratch"
             if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$scratch" "${dirs[@]}" -- \
-                -runs=0 -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT"; then
+                -runs=0 -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT" "${extra[@]}"; then
               failed+=("$target")
             fi
           done < <(cargo fuzz list --fuzz-dir "$FUZZ_DIR")
@@ -183,6 +209,11 @@ jobs:
           path: .fuzz-corpus
           key: fuzz-corpus-${{ inputs.fuzz-dir }}-${{ matrix.shard }}-of-${{ inputs.shards }}-${{ github.run_id }}
           restore-keys: fuzz-corpus-${{ inputs.fuzz-dir }}-${{ matrix.shard }}-of-${{ inputs.shards }}-
+      - name: Generate seeds
+        if: inputs.seed-command != ''
+        env:
+          COMMAND: ${{ inputs.seed-command }}
+        run: bash -euo pipefail -c "$COMMAND"
       - name: Build every target
         run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --sanitizer none
       - name: Fuzz this shard's targets
@@ -192,8 +223,11 @@ jobs:
           SECONDS_PER_TARGET: ${{ inputs.seconds-per-target }}
           RSS_LIMIT: ${{ inputs.rss-limit-mb }}
           TIMEOUT: ${{ inputs.timeout-seconds }}
+          MAX_LEN: ${{ inputs.max-len }}
         run: |
           set -uo pipefail
+          extra=()
+          if [ "$MAX_LEN" -gt 0 ]; then extra+=(-max_len="$MAX_LEN"); fi
           failed=()
           index=0
           while read -r target; do
@@ -209,7 +243,7 @@ jobs:
             echo "::group::$target"
             if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$CORPUS/$target" "${dirs[@]}" -- \
                 -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT" \
-                -print_final_stats=1; then
+                -print_final_stats=1 "${extra[@]}"; then
               failed+=("$target")
             fi
             echo "::endgroup::"
