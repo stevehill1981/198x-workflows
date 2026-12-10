@@ -8,7 +8,12 @@ name: Rust fuzz
 # regressions. That is quick and deterministic, so it can be a required check.
 # On a schedule or by hand it fuzzes each target for `seconds-per-target`,
 # split across `shards` jobs, keeps each shard's grown corpus in the Actions
-# cache, and fails with the crashing inputs attached as an artifact.
+# cache, and fails with the crashing inputs attached as an artifact. It then
+# opens an issue, or comments on the open one, naming the targets that
+# crashed, because a failed scheduled run otherwise emails only whoever last
+# edited the schedule. Each scheduled run also re-enables the calling
+# workflow, since GitHub switches off a public repository's schedules after 60
+# days without a commit.
 #
 #   on:
 #     push:
@@ -20,10 +25,16 @@ name: Rust fuzz
 #   concurrency:
 #     group: fuzz-${{ github.event.pull_request.number || github.ref }}
 #     cancel-in-progress: true
+#   permissions:
+#     contents: read
 #   jobs:
 #     fuzz:
 #       name: Fuzz
 #       uses: stevehill1981/198x-workflows/.github/workflows/rust-fuzz.yml@v1
+#       permissions:
+#         contents: read
+#         issues: write    # report crashes found by the scheduled run
+#         actions: write   # keep the schedule switched on
 #
 # The fuzz crate is its own workspace in `fuzz-dir`, as `cargo fuzz init`
 # makes it. Inputs live beside it, one folder per target:
@@ -204,6 +215,8 @@ jobs:
             echo "::endgroup::"
           done < <(cargo fuzz list --fuzz-dir "$FUZZ_DIR")
           if [ "${#failed[@]}" -gt 0 ]; then
+            mkdir -p "$RUNNER_TEMP/failed"
+            printf '%s\n' "${failed[@]}" > "$RUNNER_TEMP/failed/shard-$SHARD.txt"
             {
               echo "### Fuzzing found crashes"
               echo
@@ -229,3 +242,76 @@ jobs:
           name: fuzz-artifacts-${{ matrix.shard }}
           path: ${{ inputs.fuzz-dir }}/artifacts/
           if-no-files-found: ignore
+      - name: Record which targets crashed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failed-${{ matrix.shard }}
+          path: ${{ runner.temp }}/failed/
+          if-no-files-found: ignore
+
+  # A failed scheduled run is easy to miss, so a crash becomes an issue: a new
+  # one, or a comment on the one still open.
+  report:
+    name: Report crashes
+    needs: fuzz
+    if: always() && needs.fuzz.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Collect the crashing targets
+        # Nothing to collect when a shard failed before it fuzzed.
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: fuzz-failed-*
+          path: failed
+          merge-multiple: true
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Fuzzing found crashes"
+          targets=$(cat failed/*.txt 2>/dev/null | sort -u | sed "s/.*/- \`&\`/" || true)
+          if [ -z "$targets" ]; then
+            targets="- none recorded: a shard failed before fuzzing. Read the run's log."
+          fi
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "The scheduled fuzz run $RUN_URL found crashes in:" \
+            "$targets" \
+            "Download the run's \`fuzz-artifacts-*\` artifacts, reproduce with \`cargo fuzz run --sanitizer none <target> <file>\`, and shrink with \`cargo fuzz tmin\`. Fix each in its own pull request and add the minimised input to \`fuzz/regressions/<target>/\`.")
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
+  # GitHub disables a public repository's schedules after 60 days without a
+  # commit. Re-enabling the calling workflow through the API on every
+  # scheduled run resets that clock (the approach keepalive-workflow's API
+  # mode takes), so a quiet repository keeps being fuzzed.
+  keepalive:
+    name: Keep the schedule on
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable the calling workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # owner/repo/.github/workflows/fuzz.yml@refs/heads/main -> fuzz.yml
+          path=${WORKFLOW_REF%@*}
+          gh api --method PUT "repos/$REPO/actions/workflows/${path##*/}/enable"
