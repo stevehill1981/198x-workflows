@@ -37,7 +37,7 @@ This repository's own CI (`ci.yml`) runs the script tests, lints every workflow 
 
 Releases are tagged `vX.Y.Z`. The `v1` tag moves to the newest release that callers can take without changes, and callers pin `@v1`. A change that needs callers to change, such as a renamed or removed input, is `v2`.
 
-Keep per-repo behaviour as inputs here, or as a separate local workflow in that repo. Don't copy a shared workflow into a repo: `decisions/project-skeleton-standard.md` in the umbrella records why.
+Keep per-repo behaviour as inputs here, or as a separate local workflow in that repo. Don't copy a shared workflow into a repo: the umbrella's decision *198x standard project skeleton* (private) records why.
 
 ## Licence
 

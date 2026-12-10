@@ -5,7 +5,7 @@ A fragment is a Markdown file in a `changelog.d/` folder beside the
 CHANGELOG.md it feeds, named `<slug>.<section>.md`. A section's fragment is
 one or more bullets; a `summary` fragment is one or more paragraphs, which
 open the entry above its sections. The umbrella's
-decisions/releasing-published-crates.md says why the changelog is written
+decision *how a published crate lands work and describes a release* (private) says why the changelog is written
 this way, and docs/plans/2026-12-02-changelog-fragments.md how.
 
     pull-request --base SHA   check the fragments a pull request adds, and
