@@ -112,6 +112,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
+      # The prebuilt cargo-fuzz builds for the target it was itself built
+      # for (musl), which the runner doesn't have; name the host instead.
+      - name: Read the host target
+        run: |
+          echo "CARGO_FUZZ_TARGET=$(rustc -vV | sed -n 's/^host: //p')" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.fuzz-dir }} -> target
@@ -123,7 +128,7 @@ jobs:
       - name: Build every target
         env:
           FUZZ_DIR: ${{ inputs.fuzz-dir }}
-        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --sanitizer none
+        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --target "$CARGO_FUZZ_TARGET" --sanitizer none
       - name: Replay the committed inputs
         env:
           FUZZ_DIR: ${{ inputs.fuzz-dir }}
@@ -148,7 +153,7 @@ jobs:
             # the committed folders untouched.
             scratch="$RUNNER_TEMP/replay/$target"
             mkdir -p "$scratch"
-            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$scratch" "${dirs[@]}" -- \
+            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --target "$CARGO_FUZZ_TARGET" --sanitizer none "$target" "$scratch" "${dirs[@]}" -- \
                 -runs=0 -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT" "${extra[@]}"; then
               failed+=("$target")
             fi
@@ -198,6 +203,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
+      # The prebuilt cargo-fuzz builds for the target it was itself built
+      # for (musl), which the runner doesn't have; name the host instead.
+      - name: Read the host target
+        run: |
+          echo "CARGO_FUZZ_TARGET=$(rustc -vV | sed -n 's/^host: //p')" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ${{ inputs.fuzz-dir }} -> target
@@ -215,7 +225,7 @@ jobs:
           COMMAND: ${{ inputs.seed-command }}
         run: bash -euo pipefail -c "$COMMAND"
       - name: Build every target
-        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --sanitizer none
+        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --target "$CARGO_FUZZ_TARGET" --sanitizer none
       - name: Fuzz this shard's targets
         env:
           SHARD: ${{ matrix.shard }}
@@ -241,7 +251,7 @@ jobs:
             done
             mkdir -p "$CORPUS/$target"
             echo "::group::$target"
-            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$CORPUS/$target" "${dirs[@]}" -- \
+            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --target "$CARGO_FUZZ_TARGET" --sanitizer none "$target" "$CORPUS/$target" "${dirs[@]}" -- \
                 -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT" \
                 -print_final_stats=1 "${extra[@]}"; then
               failed+=("$target")
@@ -333,7 +343,7 @@ jobs:
   # mode takes), so a quiet repository keeps being fuzzed.
   keepalive:
     name: Keep the schedule on
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
