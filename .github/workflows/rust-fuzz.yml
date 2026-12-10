@@ -1,0 +1,231 @@
+name: Rust fuzz
+
+# Fuzzes a repository's cargo-fuzz targets for panics, hangs and runaway
+# allocation on hostile input (umbrella decisions/fuzz-untrusted-input.md).
+#
+# On a pull request or a push it builds every target and runs each one over
+# its committed inputs once: the seeds and the minimised crashes kept as
+# regressions. That is quick and deterministic, so it can be a required check.
+# On a schedule or by hand it fuzzes each target for `seconds-per-target`,
+# split across `shards` jobs, keeps each shard's grown corpus in the Actions
+# cache, and fails with the crashing inputs attached as an artifact.
+#
+#   on:
+#     push:
+#       branches: [main]
+#     pull_request:
+#     schedule:
+#       - cron: '41 3 * * *'   # daily
+#     workflow_dispatch:
+#   concurrency:
+#     group: fuzz-${{ github.event.pull_request.number || github.ref }}
+#     cancel-in-progress: true
+#   jobs:
+#     fuzz:
+#       name: Fuzz
+#       uses: stevehill1981/198x-workflows/.github/workflows/rust-fuzz.yml@v1
+#
+# The fuzz crate is its own workspace in `fuzz-dir`, as `cargo fuzz init`
+# makes it. Inputs live beside it, one folder per target:
+#
+#   <fuzz-dir>/seeds/<target>/        starting inputs, such as small valid files
+#   <fuzz-dir>/regressions/<target>/  minimised inputs that once crashed
+#
+# Targets build with the pinned stable toolchain from rust-toolchain.toml and
+# no sanitizer. Family code forbids `unsafe`, so a sanitizer would find
+# nothing a panic doesn't already show, and leaving it off avoids nightly.
+# cargo-fuzz still turns on debug assertions, so integer overflow panics too.
+
+on:
+  workflow_call:
+    inputs:
+      fuzz-dir:
+        description: Folder holding the cargo-fuzz crate, relative to the repository root.
+        type: string
+        default: fuzz
+      seconds-per-target:
+        description: How long a scheduled or manual run fuzzes each target.
+        type: number
+        default: 60
+      shards:
+        description: How many jobs a scheduled or manual run splits the targets across.
+        type: number
+        default: 4
+      rss-limit-mb:
+        description: Memory in MB above which one input counts as a crash (libFuzzer `-rss_limit_mb`).
+        type: number
+        default: 2048
+      timeout-seconds:
+        description: Time in seconds above which one input counts as a hang (libFuzzer `-timeout`).
+        type: number
+        default: 10
+
+permissions:
+  contents: read
+
+jobs:
+  # Builds every target and runs each over its committed inputs once.
+  replay:
+    name: Build and replay
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read pinned toolchain
+        id: toolchain
+        run: echo "channel=$(awk -F'"' '/^channel/{print $2}' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.fuzz-dir }} -> target
+      - name: Build every target
+        env:
+          FUZZ_DIR: ${{ inputs.fuzz-dir }}
+        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --sanitizer none
+      - name: Replay the committed inputs
+        env:
+          FUZZ_DIR: ${{ inputs.fuzz-dir }}
+          RSS_LIMIT: ${{ inputs.rss-limit-mb }}
+          TIMEOUT: ${{ inputs.timeout-seconds }}
+        run: |
+          set -uo pipefail
+          failed=()
+          replayed=0
+          while read -r target; do
+            dirs=()
+            for kind in seeds regressions; do
+              dir="$FUZZ_DIR/$kind/$target"
+              if [ -d "$dir" ] && [ -n "$(ls -A "$dir")" ]; then dirs+=("$dir"); fi
+            done
+            [ "${#dirs[@]}" -eq 0 ] && continue
+            replayed=$((replayed + 1))
+            # An empty first folder takes any new inputs, so -runs=0 leaves
+            # the committed folders untouched.
+            scratch="$RUNNER_TEMP/replay/$target"
+            mkdir -p "$scratch"
+            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$scratch" "${dirs[@]}" -- \
+                -runs=0 -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT"; then
+              failed+=("$target")
+            fi
+          done < <(cargo fuzz list --fuzz-dir "$FUZZ_DIR")
+          echo "Replayed the committed inputs of $replayed targets." >> "$GITHUB_STEP_SUMMARY"
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Committed inputs crash: ${failed[*]}"
+            exit 1
+          fi
+
+  plan:
+    name: Plan shards
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - name: List shard numbers
+        id: plan
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: echo "shards=$(seq 0 $((SHARDS - 1)) | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    name: Fuzz shard ${{ matrix.shard }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      FUZZ_DIR: ${{ inputs.fuzz-dir }}
+      CORPUS: ${{ github.workspace }}/.fuzz-corpus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Read pinned toolchain
+        id: toolchain
+        run: echo "channel=$(awk -F'"' '/^channel/{print $2}' rust-toolchain.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.channel }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ inputs.fuzz-dir }} -> target
+      # Restored and saved separately so a run that finds a crash still keeps
+      # the corpus it grew.
+      - name: Restore the corpus
+        uses: actions/cache/restore@v6
+        with:
+          path: .fuzz-corpus
+          key: fuzz-corpus-${{ inputs.fuzz-dir }}-${{ matrix.shard }}-of-${{ inputs.shards }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ inputs.fuzz-dir }}-${{ matrix.shard }}-of-${{ inputs.shards }}-
+      - name: Build every target
+        run: cargo fuzz build --fuzz-dir "$FUZZ_DIR" --sanitizer none
+      - name: Fuzz this shard's targets
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+          SECONDS_PER_TARGET: ${{ inputs.seconds-per-target }}
+          RSS_LIMIT: ${{ inputs.rss-limit-mb }}
+          TIMEOUT: ${{ inputs.timeout-seconds }}
+        run: |
+          set -uo pipefail
+          failed=()
+          index=0
+          while read -r target; do
+            mine=$((index % SHARDS == SHARD))
+            index=$((index + 1))
+            [ "$mine" -eq 1 ] || continue
+            dirs=()
+            for kind in seeds regressions; do
+              dir="$FUZZ_DIR/$kind/$target"
+              if [ -d "$dir" ]; then dirs+=("$dir"); fi
+            done
+            mkdir -p "$CORPUS/$target"
+            echo "::group::$target"
+            if ! cargo fuzz run --fuzz-dir "$FUZZ_DIR" --sanitizer none "$target" "$CORPUS/$target" "${dirs[@]}" -- \
+                -max_total_time="$SECONDS_PER_TARGET" -rss_limit_mb="$RSS_LIMIT" -timeout="$TIMEOUT" \
+                -print_final_stats=1; then
+              failed+=("$target")
+            fi
+            echo "::endgroup::"
+          done < <(cargo fuzz list --fuzz-dir "$FUZZ_DIR")
+          if [ "${#failed[@]}" -gt 0 ]; then
+            {
+              echo "### Fuzzing found crashes"
+              echo
+              echo "Download the \`fuzz-artifacts-$SHARD\` artifact, then reproduce one with"
+              echo "\`cargo fuzz run --sanitizer none <target> <file>\` and shrink it with"
+              echo "\`cargo fuzz tmin --sanitizer none <target> <file>\`."
+              echo
+              for target in "${failed[@]}"; do echo "- \`$target\`"; done
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Fuzzing found crashes in: ${failed[*]}"
+            exit 1
+          fi
+      - name: Save the corpus
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .fuzz-corpus
+          key: fuzz-corpus-${{ inputs.fuzz-dir }}-${{ matrix.shard }}-of-${{ inputs.shards }}-${{ github.run_id }}
+      - name: Upload the crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts-${{ matrix.shard }}
+          path: ${{ inputs.fuzz-dir }}/artifacts/
+          if-no-files-found: ignore
