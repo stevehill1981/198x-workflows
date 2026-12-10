@@ -3,7 +3,7 @@
 **Status:** Agreed 2026-12-02 with Steve: fragments, family-wide, Asm198x
 first.
 **Amends:** rule 3 of the umbrella's
-[`decisions/releasing-published-crates.md`](https://github.com/stevehill1981/198x/blob/main/decisions/releasing-published-crates.md)
+decision *how a published crate lands work and describes a release* (private)
 and Asm198x's
 [`decisions/changelog-is-authored.md`](https://github.com/asm198x/asm198x/blob/main/decisions/changelog-is-authored.md).
 

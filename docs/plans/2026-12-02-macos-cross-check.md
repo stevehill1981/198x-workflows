@@ -9,7 +9,7 @@ to 2 December 2026, macOS jobs across the family's repositories waited a median
 of 5 minutes for a runner, one in ten waited over 37 minutes, and the longest
 waited 64. About 60 jobs were cancelled, nearly all before they started: a
 newer push superseded them, or they hit a time limit while queued. Release pull
-requests wait on this job (umbrella `decisions/project-skeleton-standard.md`,
+requests wait on this job (the umbrella's decision *198x standard project skeleton*, private,
 2026-11-07), so every release waits on it too. In the same sample, jobs on
 `macos-15-intel` started within seconds.
 
