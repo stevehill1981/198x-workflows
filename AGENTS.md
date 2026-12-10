@@ -1,6 +1,6 @@
 # 198x-workflows
 
-Reusable GitHub Actions workflows (`on: workflow_call`) shared by every 198x family repo. The binding rule is the umbrella's decision *198x standard project skeleton* (private; not part of this repository). The migration plan is the umbrella's plan *Faster CI without losing what it proves*, dated 2026-10-19, part C (private; not part of this repository).
+Reusable GitHub Actions workflows (`on: workflow_call`) shared by every 198x family repo. The binding rule is the 198x family's decision *198x standard project skeleton* (private; not part of this repository). The migration plan is the 198x family's plan *Faster CI without losing what it proves*, dated 2026-10-19, part C (private; not part of this repository).
 
 - Every job has `timeout-minutes`. Every action is pinned to a major version.
 - Concurrency belongs to the calling workflow, not here.

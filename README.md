@@ -25,7 +25,7 @@ jobs:
 | [`codeql.yml`](.github/workflows/codeql.yml) | CodeQL code scanning, one job per language from a `languages` input. Callers run it on pushes to `main`, weekly and by hand. |
 | [`discord-release.yml`](.github/workflows/discord-release.yml) | Announces a cargo-dist GitHub Release in Discord, called from a repo's `notify-discord.yml` post-announce job. Full notes go to the project channel, and a one-line digest linking to them to the family channel. |
 
-More arrive as the family migrates. The order is set in the umbrella's `docs/plans/2026-10-19-ci-efficiency.md`, part C.
+More arrive as the family migrates. The order is set in the 198x family's plan *Faster CI without losing what it proves* (private), part C.
 
 ## Scripts
 
@@ -37,7 +37,7 @@ This repository's own CI (`ci.yml`) runs the script tests, lints every workflow 
 
 Releases are tagged `vX.Y.Z`. The `v1` tag moves to the newest release that callers can take without changes, and callers pin `@v1`. A change that needs callers to change, such as a renamed or removed input, is `v2`.
 
-Keep per-repo behaviour as inputs here, or as a separate local workflow in that repo. Don't copy a shared workflow into a repo: the umbrella's decision *198x standard project skeleton* (private) records why.
+Keep per-repo behaviour as inputs here, or as a separate local workflow in that repo. Don't copy a shared workflow into a repo: the 198x family's decision *198x standard project skeleton* (private) records why.
 
 ## Licence
 

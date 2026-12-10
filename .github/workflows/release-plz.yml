@@ -2,7 +2,7 @@ name: Release-plz
 
 # Tags merged releases, then opens or updates the next release PR. Both steps
 # are required: `release-pr` alone opens the PR but never tags, so merging it
-# stalls at the version bump (the umbrella's decision *198x standard project skeleton* (private)).
+# stalls at the version bump (the 198x family's decision *198x standard project skeleton* (private)).
 #
 # The caller runs this on every push to main and passes its secrets through:
 #
