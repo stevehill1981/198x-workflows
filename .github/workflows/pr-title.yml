@@ -74,7 +74,7 @@ jobs:
   commits:
     # Rebase merging keeps every commit, so each subject reaches main and
     # release-plz reads all of them, not just the title
-    # (umbrella decisions/releasing-published-crates.md, 2026-10-19).
+    # (the umbrella's decision *how a published crate lands work and describes a release* (private), 2026-10-19).
     name: Conventional commits
     runs-on: ubuntu-latest
     timeout-minutes: 5
