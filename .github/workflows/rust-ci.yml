@@ -1,6 +1,6 @@
 name: Rust CI
 
-# The universal CI core every 198x Rust repo runs (the umbrella's decision *198x standard project skeleton* (private)): format, Clippy, coverage (which is
+# The universal CI core every 198x Rust repo runs (the 198x family's decision *198x standard project skeleton* (private)): format, Clippy, coverage (which is
 # also the test run, with a floor), a macOS cross-check compiled on Linux, and
 # a build and test on macOS and Windows.
 # Project-specific jobs stay in the calling ci.yml beside this call.
@@ -239,7 +239,7 @@ jobs:
 
   # macOS, compiled on Linux, on every pull request and push. GitHub's Apple
   # Silicon runners can queue for an hour, so this check is the one pull
-  # requests and releases wait on (the umbrella's decision *198x standard project skeleton* (private)).
+  # requests and releases wait on (the 198x family's decision *198x standard project skeleton* (private)).
   # It compiles every `cfg(target_os = "macos")` path for both Apple
   # architectures, but cannot run or link anything; the macOS job below runs
   # the tests after each merge. Crates that compile C (vendored Lua, bundled

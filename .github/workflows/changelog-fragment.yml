@@ -4,7 +4,7 @@ name: Changelog fragment
 # scoped to ci or release) but which adds no changelog fragment, and any pull
 # request that adds a fragment in the wrong form. A fragment is the release
 # note for the change, written in the pull request that makes it, and the
-# release branch assembles them (the umbrella's decision *how a published crate lands work and describes a release* (private),
+# release branch assembles them (the 198x family's decision *how a published crate lands work and describes a release* (private),
 # docs/plans/2026-12-02-changelog-fragments.md).
 #
 # The `no-changelog` label skips the requirement, for a releasing change with

@@ -5,7 +5,7 @@ name: Release PR
 #
 # Release PRs (titles starting `chore` and mentioning `release`, as release-plz
 # and Emu198x's maintain-release write them) must carry an authored changelog
-# entry for every version they set (the umbrella's decision *how a published crate lands work and describes a release* (private)).
+# entry for every version they set (the 198x family's decision *how a published crate lands work and describes a release* (private)).
 # Every other pull request skips the job.
 #
 #   on:
