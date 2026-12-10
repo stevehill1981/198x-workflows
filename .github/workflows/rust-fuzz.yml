@@ -1,7 +1,7 @@
 name: Rust fuzz
 
 # Fuzzes a repository's cargo-fuzz targets for panics, hangs and runaway
-# allocation on hostile input (umbrella decisions/fuzz-untrusted-input.md).
+# allocation on hostile input (the umbrella's decision *Fuzz every reader of untrusted input* (private)).
 #
 # On a pull request or a push it builds every target and runs each one over
 # its committed inputs once: the seeds and the minimised crashes kept as
