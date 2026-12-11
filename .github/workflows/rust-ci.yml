@@ -69,6 +69,29 @@ on:
         description: Lint the repository's workflows with actionlint (workflow-lint.yml). Off only where a repo runs its own.
         type: boolean
         default: true
+      fixture-checks:
+        description: >-
+          Newline-separated shell commands, each of which must exit 0, that check
+          binaries committed beside their source against a fresh build, such as
+          `python3 test-data/build.py --check`. Empty (the default) skips the job.
+          The commands run with asm198x on the PATH, so `asm198x-tag` and
+          `asm198x-sha256` are required with it.
+        type: string
+        default: ''
+      asm198x-tag:
+        description: >-
+          Release tag of asm198x to install for `fixture-checks`, such as
+          `asm198x-v0.0.56`. No default: each caller pins its own, so raising the
+          pin is a deliberate change in the repository whose binaries it affects.
+        type: string
+        default: ''
+      asm198x-sha256:
+        description: >-
+          SHA-256 of `asm198x-x86_64-unknown-linux-gnu.tar.xz` for `asm198x-tag`.
+          Pin it in the caller: the published .sha256 comes from the same place as
+          the tarball, so it only proves the download was not corrupted.
+        type: string
+        default: ''
       workflows-ref:
         description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
         type: string
@@ -341,6 +364,41 @@ jobs:
       - name: Test the workspace with all features
         if: inputs.platform-test && inputs.all-features
         run: cargo test --workspace --all-features
+
+  # Binaries committed beside the assembly that produces them can drift
+  # silently: every test keeps passing against the stale image. The caller's
+  # commands rebuild them and fail if the committed copy differs. Off unless
+  # `fixture-checks` is set.
+  fixtures:
+    name: Fixture sources
+    if: inputs.fixture-checks != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install asm198x
+        env:
+          ASM198X_TAG: ${{ inputs.asm198x-tag }}
+          ASM198X_SHA256: ${{ inputs.asm198x-sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ASM198X_TAG}" ] || [ -z "${ASM198X_SHA256}" ]; then
+            echo "::error::fixture-checks needs both asm198x-tag and asm198x-sha256; pin them in the calling workflow."
+            exit 1
+          fi
+          base="https://github.com/asm198x/asm198x/releases/download/${ASM198X_TAG}"
+          curl -fsSL --retry 3 --retry-all-errors --max-time 120 \
+            -o asm198x.tar.xz "${base}/asm198x-x86_64-unknown-linux-gnu.tar.xz"
+          echo "${ASM198X_SHA256}  asm198x.tar.xz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/asm198x"
+          tar -xJf asm198x.tar.xz -C "${RUNNER_TEMP}/asm198x" --strip-components=1
+          echo "${RUNNER_TEMP}/asm198x" >> "${GITHUB_PATH}"
+      - name: Check the committed fixtures match their source
+        env:
+          FIXTURE_CHECKS: ${{ inputs.fixture-checks }}
+        run: bash -euo pipefail -c "$FIXTURE_CHECKS"
 
   # The repository's own workflow files, checked by the family's shared lint.
   # Independent of the other jobs, so a lint finding never holds up a build.
