@@ -1,0 +1,58 @@
+name: Report release failure
+
+# Call from a workflow_run listener on the default branch. The caller lists
+# the release workflows it owns and grants this job issues: write.
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  report:
+    # The release workflows also run for PRs. Report failures from actual
+    # pushes, manual runs and downstream release workflows in this repo.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.action == 'completed' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["push", "workflow_dispatch", "workflow_run"]'), github.event.workflow_run.event) &&
+      contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    concurrency:
+      group: report-release-failure-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - name: Open one issue per failed run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_CREATED_AT: ${{ github.event.workflow_run.created_at }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+          RUN_REF: ${{ github.event.workflow_run.head_branch }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        shell: bash
+        run: |
+          # Use the issue API directly so a rerun can find an issue as soon as
+          # it exists, including after it was closed.
+          marker="<!-- release-failure-run:${RUN_ID} -->"
+          existing=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/issues?state=all&per_page=100&since=${RUN_CREATED_AT}" |
+            jq -r --arg marker "$marker" \
+              '.[] | select(has("pull_request") | not) | select((.body // "") | endswith($marker)) | .number')
+          if [[ -n "$existing" ]]; then
+            echo "An issue already tracks run ${RUN_ID}: ${existing}"
+            exit 0
+          fi
+
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}"
+          {
+            printf 'The release workflow ended with **%s** on ref %s at %s.\n\n' "$RUN_CONCLUSION" "$RUN_REF" "$RUN_SHA"
+            printf '[Open the workflow logs for attempt %s](%s/attempts/%s).\n\n' "$RUN_ATTEMPT" "$run_url" "$RUN_ATTEMPT"
+            printf '%s' "$marker"
+          } | gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Release workflow failed: ${RUN_NAME} (run ${RUN_ID})" --body-file -
