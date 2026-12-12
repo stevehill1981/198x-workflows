@@ -21,9 +21,6 @@ jobs:
     timeout-minutes: 5
     permissions:
       issues: write
-    concurrency:
-      group: report-release-failure-${{ github.event.workflow_run.id }}
-      cancel-in-progress: false
     steps:
       - name: Open one issue per failed run
         env:
