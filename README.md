@@ -19,6 +19,7 @@ jobs:
 | [`changelog-fragment.yml`](.github/workflows/changelog-fragment.yml) | Fails a pull request whose commits release but which adds no `changelog.d/` fragment, or which adds one in the wrong form. The `no-changelog` label skips the requirement. See [the fragments plan](docs/plans/2026-12-02-changelog-fragments.md). |
 | [`release-pr.yml`](.github/workflows/release-pr.yml) | Fails a release pull request that sets a manifest version without adding a matching `## [x.y.z]` changelog heading. With `changelog-fragments`, also fails one whose new entry was not written from fragments, unless labelled `changelog-by-hand`. Other pull requests skip it. |
 | [`release-plz.yml`](.github/workflows/release-plz.yml) | Tags merged releases, then opens or updates the next release PR. Inputs cover a pre-tag check, Discord announcements, files to refresh on the release branch, and writing each new changelog entry from its fragments. Each new entry also thanks the outside authors of its pull requests, unless `credit-contributors` is off. Emu198x keeps its own cut-from-commits release. |
+| [`release-failure.yml`](.github/workflows/release-failure.yml) | Opens one issue per failed release run in the calling repository, with a link to the failed attempt. |
 | [`release-on-merge.yml`](.github/workflows/release-on-merge.yml) | Releases a repository whose users pin a moving major tag, such as a GitHub Action: once CI passes on `main` it tags the next `vX.Y.Z` from the commit subjects and moves `v1` to it. Called from a `workflow_run` workflow; the header shows the caller. |
 | [`workflow-lint.yml`](.github/workflows/workflow-lint.yml) | Runs actionlint, with pinned shellcheck, on a repository's workflows, honouring its `.github/actionlint.yaml`. `rust-ci.yml` and `pages-astro.yml` include it; other repositories call it directly. |
 | [`rust-toolchain.yml`](.github/workflows/rust-toolchain.yml) | Keeps `rust-toolchain.toml` on the latest stable Rust: when stable moves on, opens a `chore: build with Rust <version>` PR so CI checks the new compiler first. Callers run it weekly. |
@@ -30,6 +31,29 @@ More arrive as the family migrates. The order is set in the 198x family's plan *
 ## Scripts
 
 `scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. `scripts/release_branch.py` runs those two and a caller's own command on a release branch and commits the result. `scripts/apt_install.sh` installs a job's Linux packages within bounded time, for every workflow that takes `linux-packages`. `scripts/next_version.py` decides the version a merge to `main` releases, for this repository's own `release.yml`. Their tests run with `python3 -m unittest discover scripts`.
+
+## Release failure issues
+
+Add a listener to the repository's default branch. Use the names from the
+release workflows' `name` fields.
+
+```yaml
+name: Release failure issues
+on:
+  workflow_run:
+    workflows: [Release, Release-plz]
+    types: [completed]
+permissions: {}
+jobs:
+  report:
+    permissions:
+      issues: write
+    uses: stevehill1981/198x-workflows/.github/workflows/release-failure.yml@v1
+```
+
+The listener reports failed or timed-out runs from pushes, manual dispatches and
+downstream release workflows in the caller's repository. Pull requests and
+cancelled runs do not open issues. Reruns share the original run's issue.
 
 ## Versions
 
