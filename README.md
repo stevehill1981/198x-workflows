@@ -46,6 +46,9 @@ on:
 permissions: {}
 jobs:
   report:
+    concurrency:
+      group: report-release-failure-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
     permissions:
       issues: write
     uses: stevehill1981/198x-workflows/.github/workflows/release-failure.yml@v1
