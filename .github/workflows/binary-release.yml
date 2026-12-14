@@ -172,7 +172,7 @@ jobs:
     env:
       GH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/') && secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           submodules: recursive
@@ -237,7 +237,7 @@ jobs:
       - name: enable windows longpaths
         run: |
           git config --global core.longpaths true
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           submodules: recursive
@@ -531,7 +531,7 @@ jobs:
       GH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/') && secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
       BUILD_MANIFEST_NAME: target/distrib/global-dist-manifest.json
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           submodules: recursive
@@ -588,7 +588,7 @@ jobs:
     # made and skipping Homebrew and the announcement. Nothing reads it: later
     # jobs read the plan's output or the uploaded manifest.
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           submodules: recursive
@@ -682,7 +682,7 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
       HOMEBREW_NO_AUTOREMOVE: '1'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Fetch the release scripts
@@ -749,7 +749,7 @@ jobs:
       GITHUB_EMAIL: "admin+bot@axo.dev"
     if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: true
           repository: ${{ inputs.homebrew-tap-repository }}
@@ -808,7 +808,7 @@ jobs:
     env:
       GH_TOKEN: ${{ startsWith(github.ref, 'refs/tags/') && secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           submodules: recursive
