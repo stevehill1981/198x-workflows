@@ -1,0 +1,61 @@
+name: Retry runs GitHub found no runner for
+
+# GitHub sometimes runs short of hosted runners, macOS arm64 most often. A job
+# it cannot place waits about 15 minutes and is cancelled with no runner and a
+# "not acquired by Runner" annotation, which fails the run for no fault of its
+# own. This re-runs such a run, up to a limit, so nobody has to notice and do
+# it by hand. scripts/capacity_retry.py decides; its header has the rules.
+#
+# Call it from a workflow_run listener on the default branch, naming the
+# workflows to watch. The README shows the caller.
+on:
+  workflow_call:
+    inputs:
+      max-attempts:
+        description: Stop once a run has had this many attempts.
+        type: number
+        default: 3
+      full-rerun:
+        description: >-
+          JSON list of workflow names to re-run in full rather than only their
+          failed jobs. Releases need it: their receipts record the attempt that
+          built them.
+        type: string
+        default: '["Release"]'
+      workflows-ref:
+        description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
+        type: string
+        default: v1
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.action == 'completed' &&
+      contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - name: Check out the shared scripts
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+      - name: Re-run if GitHub found no runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          MAX_ATTEMPTS: ${{ inputs.max-attempts }}
+          FULL_RERUN: ${{ inputs.full-rerun }}
+        run: >-
+          python3 .198x-workflows/scripts/capacity_retry.py
+          --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID"
+          --max-attempts "$MAX_ATTEMPTS" --full-rerun "$FULL_RERUN"
