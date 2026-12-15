@@ -21,10 +21,10 @@ It re-runs the run when all of these hold:
 A job that failed for a real reason in the same run is re-run too, and fails
 again; --max-attempts bounds that.
 
-Workflows named in --full-rerun re-run every job. Releases need that: their
-package receipts record the attempt that built them, and a failed-jobs re-run
-leaves receipts from an earlier attempt. Everything else re-runs only its
-failed and cancelled jobs.
+It re-runs only the failed and cancelled jobs, so finished builds are kept.
+Workflows named in --full-rerun re-run every job instead. That is for a release
+whose later jobs compare the attempt that built a package with their own;
+binary-release.yml does not, because each build checks its own receipts.
 
 Prints what it decided, and why, on one line.
 """
@@ -109,8 +109,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--max-attempts", type=int, default=3)
-    parser.add_argument("--full-rerun", default='["Release"]', help="JSON list of workflow names to re-run in full")
+    parser.add_argument("--max-attempts", type=int, default=5)
+    parser.add_argument("--full-rerun", default="[]", help="JSON list of workflow names to re-run in full")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--attempt", type=int, help="judge this attempt instead of the latest; implies --dry-run")
     args = parser.parse_args(argv)
