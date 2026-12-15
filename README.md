@@ -20,6 +20,7 @@ jobs:
 | [`release-pr.yml`](.github/workflows/release-pr.yml) | Fails a release pull request that sets a manifest version without adding a matching `## [x.y.z]` changelog heading. With `changelog-fragments`, also fails one whose new entry was not written from fragments, unless labelled `changelog-by-hand`. Other pull requests skip it. |
 | [`release-plz.yml`](.github/workflows/release-plz.yml) | Tags merged releases, then opens or updates the next release PR. Inputs cover a pre-tag check, Discord announcements, files to refresh on the release branch, and writing each new changelog entry from its fragments. Each new entry also thanks the outside authors of its pull requests, unless `credit-contributors` is off. Emu198x keeps its own cut-from-commits release. |
 | [`release-failure.yml`](.github/workflows/release-failure.yml) | Opens one issue per failed release run in the calling repository, with a link to the failed attempt. |
+| [`capacity-retry.yml`](.github/workflows/capacity-retry.yml) | Re-runs a run that failed only because GitHub found no runner for a job, as happens when macOS arm64 runners are short, up to a limit. Releases re-run in full. |
 | [`release-on-merge.yml`](.github/workflows/release-on-merge.yml) | Releases a repository whose users pin a moving major tag, such as a GitHub Action: once CI passes on `main` it tags the next `vX.Y.Z` from the commit subjects and moves `v1` to it. Called from a `workflow_run` workflow; the header shows the caller. |
 | [`workflow-lint.yml`](.github/workflows/workflow-lint.yml) | Runs actionlint, with pinned shellcheck, on a repository's workflows, honouring its `.github/actionlint.yaml`. `rust-ci.yml` and `pages-astro.yml` include it; other repositories call it directly. |
 | [`rust-toolchain.yml`](.github/workflows/rust-toolchain.yml) | Keeps `rust-toolchain.toml` on the latest stable Rust: when stable moves on, opens a `chore: build with Rust <version>` PR so CI checks the new compiler first. Callers run it weekly. |
@@ -57,6 +58,35 @@ jobs:
 The listener reports failed or timed-out runs from pushes, manual dispatches and
 downstream release workflows in the caller's repository. Pull requests and
 cancelled runs do not open issues. Reruns share the original run's issue.
+
+## Retrying runs GitHub found no runner for
+
+When GitHub runs short of hosted runners, macOS arm64 most often, a job waits about 15 minutes and is cancelled with no runner and the annotation "The job was not acquired by Runner of type hosted even after multiple attempts". Add a listener to the repository's default branch, naming the workflows to watch:
+
+```yaml
+name: Retry runner shortages
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+permissions: {}
+jobs:
+  retry:
+    concurrency:
+      group: capacity-retry-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    uses: stevehill1981/198x-workflows/.github/workflows/capacity-retry.yml@v1
+```
+
+It re-runs a run only when a job in its latest attempt was never given a runner, the run has had fewer than `max-attempts` attempts (3 by default), and the run is for the newest commit on its branch. Workflows named in `full-rerun` (`["Release"]` by default) re-run every job; the rest re-run their failed and cancelled jobs. A real failure in the same run is re-run with them and fails again. To see what it would do with a past run, without re-running anything:
+
+```sh
+python3 scripts/capacity_retry.py --repo OWNER/NAME --run-id ID --attempt N
+```
 
 ## Versions
 
