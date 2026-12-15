@@ -14,14 +14,14 @@ on:
       max-attempts:
         description: Stop once a run has had this many attempts.
         type: number
-        default: 3
+        default: 5
       full-rerun:
         description: >-
           JSON list of workflow names to re-run in full rather than only their
-          failed jobs. Releases need it: their receipts record the attempt that
-          built them.
+          failed jobs, for a release whose later jobs compare build attempts.
+          binary-release.yml doesn't need it.
         type: string
-        default: '["Release"]'
+        default: '[]'
       workflows-ref:
         description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
         type: string

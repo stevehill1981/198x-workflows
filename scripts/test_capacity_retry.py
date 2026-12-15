@@ -51,20 +51,21 @@ class NeverAcquiredTest(unittest.TestCase):
 
 
 class DecideTest(unittest.TestCase):
-    def decide(self, the_run, jobs=(STRANDED, BUILT), annotations=annotated(1), head="a" * 40, full=("Release",)):
+    def decide(self, the_run, jobs=(STRANDED, BUILT), annotations=annotated(1), head="a" * 40, full=()):
         return cr.decide(the_run, list(jobs), annotations, head, 3, set(full))
 
-    def test_a_release_left_without_a_runner_is_re_run_in_full(self):
+    def test_a_release_left_without_a_runner_keeps_its_finished_builds(self):
         decision = self.decide(run())
-        self.assertEqual(decision.action, "all")
+        self.assertEqual(decision.action, "failed")
         self.assertIn("aarch64-apple-darwin", decision.reason)
         self.assertIn("attempt 2 of 3", decision.reason)
 
-    def test_other_workflows_re_run_only_their_failed_jobs(self):
-        self.assertEqual(self.decide(run(name="CI")).action, "failed")
+    def test_a_workflow_named_for_a_full_re_run_re_runs_every_job(self):
+        self.assertEqual(self.decide(run(), full=("Release",)).action, "all")
+        self.assertEqual(self.decide(run(name="CI"), full=("Release",)).action, "failed")
 
     def test_a_cancelled_run_counts_too(self):
-        self.assertEqual(self.decide(run(conclusion="cancelled")).action, "all")
+        self.assertEqual(self.decide(run(conclusion="cancelled")).action, "failed")
 
     def test_a_run_that_succeeded_is_left_alone(self):
         self.assertEqual(self.decide(run(conclusion="success")).action, "none")
@@ -87,7 +88,7 @@ class DecideTest(unittest.TestCase):
         self.assertIn("moved on", decision.reason)
 
     def test_a_tag_or_deleted_branch_counts_as_current(self):
-        self.assertEqual(self.decide(run(head_branch="v0.55.0"), head=None).action, "all")
+        self.assertEqual(self.decide(run(head_branch="v0.55.0"), head=None).action, "failed")
 
 
 if __name__ == "__main__":
