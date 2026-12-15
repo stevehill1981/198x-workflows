@@ -116,6 +116,18 @@ def native_target() -> str:
     return target
 
 
+def builds_here(target: str) -> bool:
+    """Whether this machine may package `target`.
+
+    Its own target, or Apple Silicon on an Intel Mac: GitHub's arm64 Macs are
+    scarce enough to hold up a release, and Apple's toolchain builds both.
+    `binary_target` still checks the architecture of every packaged binary.
+    """
+    return target == native_target() or (
+        native_target() == "x86_64-apple-darwin" and target == "aarch64-apple-darwin"
+    )
+
+
 def package_set(
     plan: dict[str, Any], target: str, expected: dict[str, str]
 ) -> list[dict[str, str]]:
@@ -276,7 +288,7 @@ def guarded_command(root: Path, argv: list[str], manifest: Path) -> dict[str, st
 def build(
     root: Path, target: str, manifest: Path, dist: Path, argv: list[str]
 ) -> list[dict[str, Any]]:
-    require(native_target() == target, "packaging must use native host")
+    require(builds_here(target), "packaging must use native host")
     expected = suite_packages(root)
     for name in expected:
         require(
@@ -313,7 +325,7 @@ def build(
 
 
 def verify(root: Path, target: str, manifest: Path, dist: Path) -> dict[str, Any]:
-    require(native_target() == target, "verification must use native host")
+    require(builds_here(target), "verification must use native host")
     source = source_identity(root)
     receipts = []
     for artifact in archive_records(

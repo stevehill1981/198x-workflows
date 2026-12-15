@@ -25,6 +25,7 @@ from source_lock import (
     TARGETS,
     archive_records,
     build,
+    builds_here,
     guarded_command,
     native_target,
     package_set,
@@ -63,7 +64,11 @@ def plan_for(target: str, packages: tuple[str, ...] = PACKAGES) -> dict[str, Any
     }
 
 
-def write_archives(dist: Path, target: str, plan: dict[str, Any]) -> None:
+def write_archives(
+    dist: Path, target: str, plan: dict[str, Any], binary_for: str | None = None
+) -> None:
+    """Write `target`'s archives, holding binaries built for `binary_for`."""
+    binary_for = binary_for or target
     dist.mkdir(exist_ok=True)
     if target.endswith("msvc"):
         binary = bytearray(96)
@@ -74,7 +79,7 @@ def write_archives(dist: Path, target: str, plan: dict[str, Any]) -> None:
     elif target.endswith("darwin"):
         binary = bytearray.fromhex("cffaedfe") + bytearray(28)
         struct.pack_into(
-            "<I", binary, 4, 0x100000C if target.startswith("aarch64") else 0x1000007
+            "<I", binary, 4, 0x100000C if binary_for.startswith("aarch64") else 0x1000007
         )
     else:
         binary = bytearray.fromhex("7f454c460201") + bytearray(58)
@@ -274,6 +279,25 @@ class ProducerTests(unittest.TestCase):
         last.write_text(json.dumps(changed))
         with self.assertRaisesRegex(ValueError, "archive_sha256 differs"):
             verify(self.root, target, manifest, dist)
+
+    def test_an_intel_mac_may_package_apple_silicon_and_nothing_else_crosses(self) -> None:
+        allowed = {("x86_64-apple-darwin", "aarch64-apple-darwin")}
+        for host in TARGETS:
+            with patch("source_lock.native_target", return_value=host):
+                for target in TARGETS:
+                    with self.subTest(host=host, target=target):
+                        self.assertEqual(
+                            builds_here(target),
+                            host == target or (host, target) in allowed,
+                        )
+
+    def test_an_intel_binary_in_an_apple_silicon_package_is_refused(self) -> None:
+        target = "aarch64-apple-darwin"
+        plan = plan_for(target)
+        dist = self.root / "distrib"
+        write_archives(dist, target, plan, binary_for="x86_64-apple-darwin")
+        with self.assertRaisesRegex(ValueError, "executable architecture differs"):
+            archive_records(plan, target, dist, EXPECTED)
 
     def test_release_retry_keeps_attempt_identity_and_explains_full_rerun(self) -> None:
         target = native_target()
