@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import release_branch as rb
 
@@ -224,6 +225,41 @@ class ReleaseBranchTest(unittest.TestCase):
             "--git-dir", str(self.remote), "ls-tree", "-r", "--name-only", BRANCH
         )
         self.assertNotIn(".198x-workflows", files)
+
+    def test_raised_dependents_are_committed_before_the_pull_request_is_corrected(self):
+        raised = {"a": ("0.1.1", "0.2.0")}
+
+        def raise_dependents(base):
+            Path("raised").write_text(base)
+            return raised
+
+        pushed = []
+
+        def correct(branch, versions):
+            log = ["git", "log", "-1", "--format=%s", f"origin/{branch}"]
+            head = subprocess.run(log, check=True, capture_output=True, text=True)
+            pushed.append((versions, head.stdout.strip()))
+
+        with (
+            mock.patch.object(rb.raise_dependents, "raise_dependents", raise_dependents),
+            mock.patch.object(rb, "correct_pull_request", correct),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(rb.refresh(BRANCH, "origin/main", dependents=True), 0)
+        self.assertEqual(pushed, [(raised, rb.RAISE_MESSAGE)])
+
+    def test_a_release_that_cannot_be_raised_is_not_pushed(self):
+        problem = rb.raise_dependents.Problem("a: no version")
+        before = rb.git("rev-parse", f"origin/{BRANCH}")
+        with (
+            mock.patch.object(
+                rb.raise_dependents, "raise_dependents", side_effect=problem
+            ),
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            self.assertEqual(rb.refresh(BRANCH, "origin/main", dependents=True), 1)
+        self.assertIn("::error::a: no version", said.getvalue())
+        self.assertEqual(rb.git("rev-parse", f"origin/{BRANCH}"), before)
 
 
 class MessageTest(unittest.TestCase):
