@@ -44,7 +44,7 @@ name: Binary release
 #         homebrew-tap-repository: emu198x/homebrew-tap
 #         package-prefix: emu198x-
 #         # Optional; leave out what the packages do not carry:
-#         linux-gtk-window: emu198x-gtk-window
+#         gtk-window-version: 0.61.0
 #         package-exercise: scripts/smoke-nes-frame.sh
 #       secrets:
 #         RELEASE_PLZ_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN }}
@@ -82,6 +82,17 @@ on:
         description: Prefix every released package name must carry, such as `emu198x-`. The source lock rejects any other package.
         type: string
         required: true
+      gtk-window-version:
+        description: >-
+          Version of emu198x-gtk-window to install from crates.io for the Linux
+          packages. Every build job gets target/gtk-window/libexec, holding the
+          window on Linux and empty elsewhere, and the caller lists that
+          directory in its dist `include`. The build fails if the window and
+          the locked emu198x-ui speak different protocols. Packages are then
+          checked for it as if `linux-gtk-window` named it. Empty installs
+          nothing.
+        type: string
+        default: ''
       pre-build:
         description: >-
           Shell command run in each build-local-artifacts job after the
@@ -295,6 +306,16 @@ jobs:
             :
             ${{ matrix.packages_install }}
           fi
+      # Added by hand (allow-dirty = ["ci"]). Every emulator's Linux package
+      # carries the same window, so installing it is shared rather than copied
+      # into each repository's pre-build command.
+      - name: Install the GTK window
+        if: ${{ inputs.gtk-window-version != '' }}
+        shell: bash
+        env:
+          GTK_WINDOW_VERSION: ${{ inputs.gtk-window-version }}
+          TARGETS: ${{ join(matrix.targets, ',') }}
+        run: bash "$RUNNER_TEMP/198x-workflows/scripts/install_gtk_window.sh" "$GTK_WINDOW_VERSION" "$TARGETS"
       # Added by hand (allow-dirty = ["ci"]). The caller's own preparation,
       # run where it ran before this workflow was shared: after the
       # dependencies, before signing and the build. emu198x builds the GTK
@@ -676,7 +697,7 @@ jobs:
     env:
       PACKAGE_TARGET: ${{ matrix.target }}
       PACKAGE_PREFIX: ${{ inputs.package-prefix }}
-      PACKAGE_GTK_WINDOW: ${{ inputs.linux-gtk-window }}
+      PACKAGE_GTK_WINDOW: ${{ inputs.linux-gtk-window || (inputs.gtk-window-version != '' && 'emu198x-gtk-window' || '') }}
       PACKAGE_EXERCISE: ${{ inputs.package-exercise }}
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
