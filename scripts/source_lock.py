@@ -37,12 +37,28 @@ def package_prefix() -> str:
     return os.environ.get("PACKAGE_PREFIX") or "emu198x-"
 
 
+def member_directories(root: Path, workspace: dict[str, Any]) -> list[Path]:
+    """The workspace's member directories, with globs such as `crates/*` expanded.
+
+    A directory a glob matches must hold a manifest: reading it fails
+    otherwise, rather than leaving a package out of the release unnoticed.
+    """
+    excluded = {root / path for path in workspace.get("exclude", [])}
+    result = []
+    for member in workspace["members"]:
+        matches = sorted(path for path in root.glob(member) if path.is_dir())
+        require(bool(matches), f"workspace member {member} matches no directory")
+        result += [
+            path for path in matches if path not in excluded and path not in result
+        ]
+    return result
+
+
 def suite_packages(root: Path) -> dict[str, str]:
     """Read the release surface from source, independently of a dist manifest."""
     workspace = tomllib.loads((root / "Cargo.toml").read_text())["workspace"]
     result = {}
-    for member in workspace["members"]:
-        directory = root / member
+    for directory in member_directories(root, workspace):
         config = tomllib.loads((directory / "Cargo.toml").read_text())
         package = config["package"]
         settings = package.get("metadata", {}).get("dist", {})
