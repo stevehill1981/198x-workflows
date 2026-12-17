@@ -516,6 +516,30 @@ class ProducerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scope must be explicit"):
             suite_packages(self.root)
 
+    def test_member_globs_find_the_binary_among_libraries(self) -> None:
+        # A family repository's layout: `crates/*`, with one binary that has
+        # its own version beside libraries that ship no archive.
+        crates = self.root / "crates"
+        for name, main in (("emu198x-app", True), ("emu198x-lib", False)):
+            (crates / name / "src").mkdir(parents=True)
+            (crates / name / "src" / ("main.rs" if main else "lib.rs")).write_text("")
+            (crates / name / "Cargo.toml").write_text(
+                f'[package]\nname="{name}"\nversion="2.1.0"\n'
+                + ("[package.metadata.dist]\ndist=true\n" if main else "")
+            )
+        (crates / "README.md").write_text("A file beside the crates.")
+        manifest = self.root / "Cargo.toml"
+        manifest.write_text('[workspace]\nmembers=["crates/*"]\n')
+        self.assertEqual(suite_packages(self.root), {"emu198x-app": "2.1.0"})
+        manifest.write_text(
+            '[workspace]\nmembers=["crates/*"]\nexclude=["crates/emu198x-app"]\n'
+        )
+        with self.assertRaisesRegex(ValueError, "empty suite release surface"):
+            suite_packages(self.root)
+        manifest.write_text('[workspace]\nmembers=["absent/*"]\n')
+        with self.assertRaisesRegex(ValueError, "matches no directory"):
+            suite_packages(self.root)
+
 
 class WorkflowTests(unittest.TestCase):
     def test_publication_requires_all_successful_dependencies(self) -> None:
