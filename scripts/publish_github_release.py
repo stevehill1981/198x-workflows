@@ -262,7 +262,10 @@ def publish(
         release = github.request(
             "PATCH",
             f"{github.api}/releases/{release_id}",
-            fields={"draft": False, "make_latest": "legacy"},
+            # The binary is what "latest" has to mean: the website reads its
+            # manifest from releases/latest. "legacy" let GitHub pick a library
+            # release published the same day.
+            fields={"draft": False, "make_latest": "true"},
         )
         if release["draft"] or release["tag_name"] != tag:
             raise PublishError(f"GitHub did not publish {tag}.")
