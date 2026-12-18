@@ -83,7 +83,7 @@ class ReleaseHost:
         if (
             method == "PATCH"
             and url == f"{self.api}/releases/12"
-            and fields == {"draft": False, "make_latest": "legacy"}
+            and fields == {"draft": False, "make_latest": "true"}
         ):
             self.published += 1
             self.release["draft"] = False
