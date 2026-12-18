@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 from collections.abc import Iterator
 from contextlib import nullcontext
@@ -172,7 +173,31 @@ def verify_asset(asset: dict[str, Any], path: Path, digest: str) -> None:
         raise PublishError(f"GitHub asset {path.name} differs from the qualified file.")
 
 
-def publish(github: GitHub, tag: str, directory: Path) -> str:
+# cargo-dist follows the notes with install instructions and download tables:
+# "## Install …", "## Download …", and in a multi-binary workspace a top-level
+# "# <package> <version>" heading per binary. discord_announce.py cuts at the
+# same headings.
+_DIST_SECTION = re.compile(r"^(#\s+\S|##\s+(Install|Download)\b)", re.MULTILINE)
+
+
+def release_body(body: str, downloads_url: str | None) -> str:
+    """Returns the release's body, with cargo-dist's install and download
+    sections replaced by a link to `downloads_url` when one is given."""
+    if not downloads_url:
+        return body
+    cut = _DIST_SECTION.search(body)
+    notes = (body[: cut.start()] if cut else body).rstrip()
+    link = (
+        "## Download\n\n"
+        f"Every download, and what each emulator needs to run, is on the "
+        f"[downloads page]({downloads_url}). The files are also attached below."
+    )
+    return f"{notes}\n\n{link}\n" if notes else f"{link}\n"
+
+
+def publish(
+    github: GitHub, tag: str, directory: Path, downloads_url: str | None = None
+) -> str:
     manifest = json.loads(
         (directory / "dist-manifest.json").read_text(encoding="utf-8")
     )
@@ -192,7 +217,9 @@ def publish(github: GitHub, tag: str, directory: Path) -> str:
             fields={
                 "tag_name": tag,
                 "name": manifest["announcement_title"] or tag,
-                "body": manifest["announcement_github_body"] or "",
+                "body": release_body(
+                    manifest["announcement_github_body"] or "", downloads_url
+                ),
                 "prerelease": manifest["announcement_is_prerelease"],
                 "draft": True,
             },
@@ -246,10 +273,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
     parser.add_argument("directory", type=Path)
+    parser.add_argument(
+        "--downloads-url",
+        help="A page listing every download. When given, the release links to "
+        "it in place of cargo-dist's install and download sections.",
+    )
     args = parser.parse_args()
     try:
         github = GitHub(os.environ["GITHUB_REPOSITORY"], os.environ["GH_TOKEN"])
-        print(publish(github, args.tag, args.directory))
+        print(publish(github, args.tag, args.directory, args.downloads_url))
     except (PublishError, OSError, URLError, ValueError, KeyError) as error:
         print(f"Release publishing failed: {error}", file=sys.stderr)
         return 1

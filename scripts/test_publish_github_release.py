@@ -224,3 +224,68 @@ class RateLimitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+DIST_BODY = """## Release Notes
+
+### Fixed
+
+- A fix.
+
+# emu198x-test 0.53.1
+
+## Install emu198x-test 0.53.1
+
+### Install prebuilt binaries via Homebrew
+
+```sh
+brew install emu198x/tap/emu198x-test
+```
+
+## Download emu198x-test 0.53.1
+
+| File | Platform |
+"""
+
+
+class ReleaseBodyTests(unittest.TestCase):
+    def test_without_a_downloads_page_the_body_is_unchanged(self):
+        self.assertEqual(publisher.release_body(DIST_BODY, None), DIST_BODY)
+
+    def test_a_downloads_page_replaces_the_install_and_download_sections(self):
+        body = publisher.release_body(DIST_BODY, "https://example.org/downloads/")
+        self.assertTrue(
+            body.startswith(
+                "## Release Notes\n\n### Fixed\n\n- A fix.\n\n## Download\n"
+            )
+        )
+        self.assertIn("[downloads page](https://example.org/downloads/)", body)
+        self.assertNotIn("brew install", body)
+        self.assertNotIn("# emu198x-test", body)
+
+    def test_a_body_of_only_dist_sections_keeps_just_the_link(self):
+        body = publisher.release_body(
+            DIST_BODY[DIST_BODY.index("# emu198x") :], "https://example.org/"
+        )
+        self.assertTrue(body.startswith("## Download\n"))
+
+    def test_the_release_is_created_with_the_trimmed_body(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        (directory / ARCHIVE).write_bytes(b"qualified archive")
+        (directory / RECEIPT).write_bytes(b"source receipt")
+        (directory / "dist-manifest.json").write_text(
+            json.dumps(
+                {
+                    "announcement_tag": TAG,
+                    "announcement_title": "Test release",
+                    "announcement_github_body": DIST_BODY,
+                    "announcement_is_prerelease": False,
+                    "artifacts": {ARCHIVE: {"name": ARCHIVE, "kind": "executable-zip"}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        host = ReleaseHost()
+        publisher.publish(host, TAG, directory, "https://example.org/downloads/")
+        self.assertNotIn("brew install", host.release["body"])
+        self.assertIn("downloads page", host.release["body"])
