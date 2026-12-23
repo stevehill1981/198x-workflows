@@ -22,6 +22,13 @@ on:
           binary-release.yml doesn't need it.
         type: string
         default: '[]'
+      after-new-commits:
+        description: >-
+          JSON list of workflow names to re-run even when their branch has
+          newer commits. For a workflow that checks something already
+          published, such as an audit of a release.
+        type: string
+        default: '[]'
       workflows-ref:
         description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
         type: string
@@ -55,7 +62,9 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           MAX_ATTEMPTS: ${{ inputs.max-attempts }}
           FULL_RERUN: ${{ inputs.full-rerun }}
+          AFTER_NEW_COMMITS: ${{ inputs.after-new-commits }}
         run: >-
           python3 .198x-workflows/scripts/capacity_retry.py
           --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID"
           --max-attempts "$MAX_ATTEMPTS" --full-rerun "$FULL_RERUN"
+          --after-new-commits "$AFTER_NEW_COMMITS"
