@@ -87,6 +87,15 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decision.action, "none")
         self.assertIn("moved on", decision.reason)
 
+    def test_a_workflow_named_for_it_is_re_run_after_new_commits(self):
+        def audit(name="Audit", **overrides):
+            the_run = run(name=name, **overrides)
+            return cr.decide(the_run, [STRANDED, BUILT], annotated(1), "b" * 40, 3, set(), {"Audit"}).action
+
+        self.assertEqual(audit(), "failed")
+        self.assertEqual(audit(name="Release"), "none")
+        self.assertEqual(audit(run_attempt=3), "none", "the attempt limit still holds")
+
     def test_a_tag_or_deleted_branch_counts_as_current(self):
         self.assertEqual(self.decide(run(head_branch="v0.55.0"), head=None).action, "failed")
 

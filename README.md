@@ -82,7 +82,7 @@ jobs:
     uses: stevehill1981/198x-workflows/.github/workflows/capacity-retry.yml@v1
 ```
 
-It re-runs a run only when a job in its latest attempt was never given a runner, the run has had fewer than `max-attempts` attempts (5 by default), and the run is for the newest commit on its branch. It re-runs only the failed and cancelled jobs, so finished builds are kept. Name a workflow in `full-rerun` (`'["Release"]'`, say) to re-run every job instead, for a release whose later jobs compare build attempts; `binary-release.yml` doesn't. A real failure in the same run is re-run with them and fails again. To see what it would do with a past run, without re-running anything:
+It re-runs a run only when a job in its latest attempt was never given a runner, the run has had fewer than `max-attempts` attempts (5 by default), and the run is for the newest commit on its branch. It re-runs only the failed and cancelled jobs, so finished builds are kept. Name a workflow in `full-rerun` (`'["Release"]'`, say) to re-run every job instead, for a release whose later jobs compare build attempts; `binary-release.yml` doesn't. Name one in `after-new-commits` to re-run it even when its branch has newer commits, for a workflow that checks something already published. A real failure in the same run is re-run with them and fails again. To see what it would do with a past run, without re-running anything:
 
 ```sh
 python3 scripts/capacity_retry.py --repo OWNER/NAME --run-id ID --attempt N

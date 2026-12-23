@@ -16,7 +16,8 @@ It re-runs the run when all of these hold:
 - the run has had fewer attempts than --max-attempts;
 - the run is for the newest commit on its branch, so a superseded run is not
   revived. A run whose branch no longer exists, or that was for a tag, counts
-  as current.
+  as current. Workflows named in --after-new-commits skip this rule: they
+  check something already published, which later commits don't replace.
 
 A job that failed for a real reason in the same run is re-run too, and fails
 again; --max-attempts bounds that.
@@ -67,6 +68,7 @@ def decide(
     branch_head: str | None,
     max_attempts: int,
     full_rerun: set[str],
+    after_new_commits: set[str] = frozenset(),
 ) -> Decision:
     """Decide whether and how to re-run `run`, given its latest attempt's jobs.
 
@@ -81,7 +83,8 @@ def decide(
     attempt = int(run.get("run_attempt") or 1)
     if attempt >= max_attempts:
         return Decision("none", f"attempt {attempt} of {max_attempts} already ran; leaving it for a person")
-    if branch_head is not None and branch_head != run.get("head_sha"):
+    superseded = branch_head is not None and branch_head != run.get("head_sha")
+    if superseded and run.get("name") not in after_new_commits:
         return Decision("none", f"{run.get('head_branch')} has moved on to {branch_head[:12]}")
     action = "all" if run.get("name") in full_rerun else "failed"
     return Decision(action, f"no runner for {', '.join(stranded)}; attempt {attempt + 1} of {max_attempts}")
@@ -111,6 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--max-attempts", type=int, default=5)
     parser.add_argument("--full-rerun", default="[]", help="JSON list of workflow names to re-run in full")
+    parser.add_argument(
+        "--after-new-commits",
+        default="[]",
+        help="JSON list of workflow names to re-run even when their branch has newer commits",
+    )
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--attempt", type=int, help="judge this attempt instead of the latest; implies --dry-run")
     args = parser.parse_args(argv)
@@ -142,6 +150,7 @@ def main(argv: list[str] | None = None) -> int:
         _branch_head(args.repo, run.get("head_branch")),
         args.max_attempts,
         set(json.loads(args.full_rerun)),
+        set(json.loads(args.after_new_commits)),
     )
     print(f"{decision.action}: {decision.reason}")
     if decision.action == "none" or args.dry_run:
