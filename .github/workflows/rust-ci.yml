@@ -353,9 +353,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.toolchain.outputs.channel }}
+      # Windows' linker cannot open a path over 260 characters. The repository's
+      # name is in the path twice (D:\a\name\name) and cargo adds the crate's
+      # name twice more, so a long name fails with LNK1104. Those repositories
+      # build in a short folder at the top of the drive instead.
+      - name: Choose a build folder that Windows can link in
+        id: target
+        shell: bash
+        env:
+          NAME: ${{ github.event.repository.name }}
+        run: |
+          dir=target
+          if [ "$RUNNER_OS" = Windows ] && [ "${#NAME}" -gt 40 ]; then
+            dir='D:\t'
+            echo "CARGO_TARGET_DIR=$dir" >> "$GITHUB_ENV"
+          fi
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: build-${{ matrix.os }}
+          workspaces: . -> ${{ steps.target.outputs.dir }}
       - name: Check the workspace
         run: cargo check --workspace --all-targets
       - name: Test the workspace
