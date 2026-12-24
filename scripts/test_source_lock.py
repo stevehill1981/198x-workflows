@@ -665,7 +665,11 @@ class CallerTests(unittest.TestCase):
         config = tomllib.loads((CALLER / "Cargo.toml").read_text())["workspace"][
             "metadata"
         ]["dist"]
-        self.assertEqual(sorted(config["targets"]), sorted(TARGETS))
+        # A caller may drop Intel Macs, and no other target.
+        self.assertEqual(
+            {*config["targets"], "x86_64-apple-darwin"}, set(TARGETS)
+        )
+        self.assertEqual(len(config["targets"]), len(set(config["targets"])))
         self.assertEqual(config["pr-run-mode"], "upload")
         self.assertNotIn("host-jobs", config)
         self.assertGreater(len(suite_packages(CALLER)), 0)

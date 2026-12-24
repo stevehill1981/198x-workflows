@@ -142,6 +142,14 @@ on:
           release. Empty (the default) keeps cargo-dist's sections.
         type: string
         default: ''
+      last-intel-mac-version:
+        description: >-
+          The last version with an Intel Mac package, for a caller whose dist
+          `targets` no longer has one. Each Homebrew formula then tells an
+          Intel Mac which version to use; without it, Homebrew stops there
+          with a stack trace. Empty (the default) changes no formula.
+        type: string
+        default: ''
     secrets:
       RELEASE_PLZ_TOKEN:
         description: Token that writes to the repository on a release tag; without it the job falls back to GITHUB_TOKEN.
@@ -831,6 +839,8 @@ jobs:
       # This is extra complex because you can make your Formula name not match your app name
       # so we need to find releases with a *.rb file, and publish with that filename.
       - name: Commit formula files
+        env:
+          LAST_INTEL_MAC: ${{ inputs.last-intel-mac-version }}
         run: |
           set -euo pipefail
           # The full plan exceeds Linux's per-environment-entry limit (#1746).
@@ -849,6 +859,39 @@ jobs:
             filename=$(echo "$release" | jq '.artifacts[] | select(endswith(".rb"))' --raw-output)
             name=$(echo "$filename" | sed "s/\.rb$//")
             version=$(echo "$release" | jq .app_version --raw-output)
+
+            # Point an Intel Mac at the last package built for it. A machine
+            # added since then never had one, so its formula only says no.
+            if [ -n "${LAST_INTEL_MAC:-}" ] && ! grep -q 'x86_64-apple-darwin\.tar' "Formula/${filename}"; then
+              current=$(grep -o 'https://[^"]*-aarch64-apple-darwin\.tar[^"]*' "Formula/${filename}")
+              url="${current//"$version"/$LAST_INTEL_MAC}"
+              url="${url/aarch64-apple-darwin/x86_64-apple-darwin}"
+              case "$(curl --silent --head --location --retry 3 --output /dev/null --write-out '%{http_code}' "$url")" in
+                200)
+                  page=$(sed 's|/download/|/tag/|' <<<"${url%/*}")
+                  because="no longer supports Intel Macs. The last version that does is ${LAST_INTEL_MAC}: ${page}"
+                  ;;
+                404)
+                  url="$current"
+                  because="does not support Intel Macs"
+                  ;;
+                *)
+                  echo "::error::could not tell whether ${name} ${LAST_INTEL_MAC} has an Intel Mac package"
+                  exit 1
+                  ;;
+              esac
+              awk -v url="$url" -v because="$because" '
+                { print }
+                /^  license "/ && !done {
+                  print "  if OS.mac? && Hardware::CPU.intel?"
+                  print "    url \"" url "\""
+                  print "    disable! date: \"2026-12-24\", because: \"" because "\""
+                  print "  end"
+                  done = 1
+                }' "Formula/${filename}" > formula.new
+              mv formula.new "Formula/${filename}"
+              grep -q 'disable! date' "Formula/${filename}"
+            fi
 
             export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
             brew update
