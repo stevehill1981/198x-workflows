@@ -95,6 +95,13 @@ on:
           nothing.
         type: string
         default: ''
+      third-party-notices:
+        description: >-
+          Write the licence notices of the libraries each target links to
+          target/notices/THIRD-PARTY-NOTICES.txt, which the caller lists in its
+          dist `include`. The build fails if a library offers no notice.
+        type: boolean
+        default: false
       pre-build:
         description: >-
           Shell command run in each build-local-artifacts job after the
@@ -369,6 +376,16 @@ jobs:
           GTK_WINDOW_VERSION: ${{ inputs.gtk-window-version }}
           TARGETS: ${{ join(matrix.targets, ',') }}
         run: bash "$RUNNER_TEMP/198x-workflows/scripts/install_gtk_window.sh" "$GTK_WINDOW_VERSION" "$TARGETS"
+      # Added by hand (allow-dirty = ["ci"]). MIT, BSD and Apache licences ask
+      # for their notice to travel with the program. After the window, whose own
+      # libraries are listed too.
+      - name: Write the third-party notices
+        if: ${{ inputs.third-party-notices }}
+        shell: bash
+        env:
+          GTK_WINDOW_VERSION: ${{ inputs.gtk-window-version }}
+          TARGETS: ${{ join(matrix.targets, ',') }}
+        run: bash "$RUNNER_TEMP/198x-workflows/scripts/write_notices.sh" "$TARGETS" "$GTK_WINDOW_VERSION"
       # Added by hand (allow-dirty = ["ci"]). The caller's own preparation,
       # run where it ran before this workflow was shared: after the
       # dependencies, before signing and the build. emu198x builds the GTK
