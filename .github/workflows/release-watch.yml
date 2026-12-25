@@ -1,0 +1,35 @@
+name: Release watch
+
+# Keeps one issue here listing the family's repositories whose newest release
+# run failed. One hourly job replaces a listener in each of the small package
+# repositories. scripts/release_watch.py has the rules.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: release-watch
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  watch:
+    name: Check the family's releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # keeps the schedule from being switched off
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 scripts/release_watch.py --repo "$GITHUB_REPOSITORY"
+      # GitHub switches off schedules in a repository with no commits for 60 days.
+      - if: github.event_name == 'schedule'
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/release-watch.yml/enable"
