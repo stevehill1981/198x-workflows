@@ -4,6 +4,27 @@ name: Report release failure
 # the release workflows it owns and grants this job issues: write.
 on:
   workflow_call:
+    inputs:
+      one-issue:
+        description: >-
+          Keep one issue for the whole repository and update it on each failure,
+          rather than opening one per failed run.
+        type: boolean
+        default: false
+      retried:
+        description: >-
+          With one-issue, a JSON list of the workflow names capacity-retry.yml
+          watches. A run it will re-run isn't reported until its attempts run out.
+        type: string
+        default: '[]'
+      max-attempts:
+        description: With one-issue, the max-attempts given to capacity-retry.yml.
+        type: number
+        default: 5
+      workflows-ref:
+        description: Ref of stevehill1981/198x-workflows to take the shared scripts from.
+        type: string
+        default: v1
 
 permissions: {}
 
@@ -16,13 +37,37 @@ jobs:
       github.event.action == 'completed' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       contains(fromJSON('["push", "workflow_dispatch", "workflow_run"]'), github.event.workflow_run.event) &&
-      contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion)
+      (contains(fromJSON('["failure", "timed_out"]'), github.event.workflow_run.conclusion) ||
+      (inputs.one-issue && github.event.workflow_run.conclusion == 'cancelled'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
+      # These read this repository's runs without `actions: read`, which works
+      # because it is public. Asking for more here would break existing callers.
+      - name: Check out the shared scripts
+        if: inputs.one-issue
+        uses: actions/checkout@v7
+        with:
+          repository: stevehill1981/198x-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .198x-workflows
+          persist-credentials: false
+      - name: Update the repository's one issue
+        if: inputs.one-issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RETRIED: ${{ inputs.retried }}
+          MAX_ATTEMPTS: ${{ inputs.max-attempts }}
+        run: >-
+          python3 .198x-workflows/scripts/release_failure.py
+          --repo "$GITHUB_REPOSITORY" --run-id "$RUN_ID" --attempt "$RUN_ATTEMPT"
+          --retried "$RETRIED" --max-attempts "$MAX_ATTEMPTS"
       - name: Open one issue per failed run
+        if: ${{ !inputs.one-issue }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
