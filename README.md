@@ -19,7 +19,7 @@ jobs:
 | [`changelog-fragment.yml`](.github/workflows/changelog-fragment.yml) | Fails a pull request whose commits release but which adds no `changelog.d/` fragment, or which adds one in the wrong form. The `no-changelog` label skips the requirement. See [the fragments plan](docs/plans/2026-12-02-changelog-fragments.md). |
 | [`release-pr.yml`](.github/workflows/release-pr.yml) | Fails a release pull request that sets a manifest version without adding a matching `## [x.y.z]` changelog heading. With `changelog-fragments`, also fails one whose new entry was not written from fragments, unless labelled `changelog-by-hand`. Other pull requests skip it. |
 | [`release-plz.yml`](.github/workflows/release-plz.yml) | Tags merged releases, then opens or updates the next release PR. Inputs cover a pre-tag check, Discord announcements, files to refresh on the release branch, and writing each new changelog entry from its fragments. A library built on a workspace crate with a breaking release gets a breaking version too, unless `raise-dependents` is off. Each new entry also thanks the outside authors of its pull requests, unless `credit-contributors` is off. Emu198x keeps its own cut-from-commits release. |
-| [`release-failure.yml`](.github/workflows/release-failure.yml) | Opens one issue per failed release run in the calling repository, with a link to the failed attempt. |
+| [`release-failure.yml`](.github/workflows/release-failure.yml) | Opens an issue when a release run fails in the calling repository, with a link to the failed attempt: one per run, or one for the whole repository that each failure updates. |
 | [`capacity-retry.yml`](.github/workflows/capacity-retry.yml) | Re-runs a run that failed only because GitHub found no runner for a job, as happens when macOS arm64 runners are short, up to a limit. Finished jobs are kept. |
 | [`release-on-merge.yml`](.github/workflows/release-on-merge.yml) | Releases a repository whose users pin a moving major tag, such as a GitHub Action: once CI passes on `main` it tags the next `vX.Y.Z` from the commit subjects and moves `v1` to it. Called from a `workflow_run` workflow; the header shows the caller. |
 | [`workflow-lint.yml`](.github/workflows/workflow-lint.yml) | Runs actionlint, with pinned shellcheck, on a repository's workflows, honouring its `.github/actionlint.yaml`. `rust-ci.yml` and `pages-astro.yml` include it; other repositories call it directly. |
@@ -31,7 +31,7 @@ More arrive as the family migrates. The order is set in the 198x family's plan *
 
 ## Scripts
 
-`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. `scripts/raise_dependents.py` gives crates built on a breaking release a breaking version. `scripts/release_branch.py` runs those and a caller's own command on a release branch and commits the result. `scripts/apt_install.sh` installs a job's Linux packages within bounded time, for every workflow that takes `linux-packages`. `scripts/next_version.py` decides the version a merge to `main` releases, for this repository's own `release.yml`. Their tests run with `python3 -m unittest discover scripts`.
+`scripts/discord_announce.py` does the posting for both Discord workflows, and `scripts/rust_toolchain.py` decides when a Rust pin needs bumping. `scripts/changelog_fragments.py` checks and assembles changelog fragments, and `scripts/changelog_credit.py` adds a release's thanks. `scripts/raise_dependents.py` gives crates built on a breaking release a breaking version. `scripts/release_branch.py` runs those and a caller's own command on a release branch and commits the result. `scripts/apt_install.sh` installs a job's Linux packages within bounded time, for every workflow that takes `linux-packages`. `scripts/release_failure.py` keeps a repository's one release failure issue. `scripts/next_version.py` decides the version a merge to `main` releases, for this repository's own `release.yml`. Their tests run with `python3 -m unittest discover scripts`.
 
 ## Release failure issues
 
@@ -58,6 +58,20 @@ jobs:
 The listener reports failed or timed-out runs from pushes, manual dispatches and
 downstream release workflows in the caller's repository. Pull requests and
 cancelled runs do not open issues. Reruns share the original run's issue.
+
+To keep one issue for the whole repository instead, add:
+
+```yaml
+    with:
+      one-issue: true
+      retried: '["Release"]'
+```
+
+Each failure then replaces the issue's text, adds a comment, and reopens the issue
+if it was closed. Name the workflows `capacity-retry.yml` watches in `retried`, and
+a run that only lacked a runner is reported when its attempts run out, not before.
+This needs a public repository, because the job reads the run with only
+`issues: write`.
 
 ## Retrying runs GitHub found no runner for
 
